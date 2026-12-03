@@ -42,7 +42,8 @@ Object.keys(LABEL_ALIAS).forEach(k => CANON_LABEL.set(squash(k), LABEL_ALIAS[k])
 
 function repair(t) {
   return String(t)
-    .replace(/^(.*?)\s*(\d+ points to shatter\))$/, '$1 ($2')
+    // The scan's OCR dropped the opening bracket; the text PDF keeps it, so only add a missing one.
+    .replace(/^(.*?)\s*\(?\s*(\d+ points to shatter\))$/, '$1 ($2')
     .replace(/\bBig\s*\(?\s*Reach\s*(\d)\)?/, 'Big (Reach $1)')
     .replace(/^Grow 1\s*permanently Huge size;\s*Reach 5\)$/, 'Grow 1 (permanently Huge size; Reach 5)')
     .replace(/^[.\s]+/, '').replace(/\s+/g, ' ').trim();

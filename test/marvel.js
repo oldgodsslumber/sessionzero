@@ -161,15 +161,15 @@ function check(name, fn) {
     });
     return !bad.length || bad.join(', ');
   });
-  // Read off the scans by eye. These are the book's numbers even where the book's own
-  // arithmetic disagrees, as it does for Iron Man and Baron Zemo.
+  // Read off the page by eye. The corrected printing (2026-12) fixed Iron Man's, Baron Zemo's
+  // and Thanos's arithmetic; where the book still disagrees with itself, its number stands.
   check('known answers from the scans', () => {
     const want = [
       ['Hulk (Bruce Banner)', p => [p.rank, p.health, p.healthDR, p.focus, p.focusDR, p.abilities.melee.score, p.abilities.melee.check, p.damage.melee.mult].join(), '6,270,-3,150,-2,9,13,10'],
       ['Spider-Man (Peter Parker)', p => [p.rank, p.health, p.focus, p.init, p.initEdge, p.abilities.agility.def, p.abilities.logic.check, p.karma].join(), '4,90,90,3,true,19,5,4'],
-      ['Iron Man (Tony Stark)', p => [p.health, p.focus, p.healthDR].join(), '75,75,-2'],
-      ['Baron Zemo (Helmut Zemo)', p => [p.health, p.abilities.resilience.score].join(), '90,2'],
-      ['Thanos', p => [p.rank, p.focus, p.focusDR, p.karma, p.kind].join(), '6,90,-3,0,villain'],
+      ['Iron Man (Tony Stark)', p => [p.health, p.focus, p.healthDR].join(), '90,90,-2'],
+      ['Baron Zemo (Helmut Zemo)', p => [p.health, p.abilities.resilience.score].join(), '60,2'],
+      ['Thanos', p => [p.rank, p.focus, p.focusDR, p.karma, p.kind].join(), '6,120,-3,0,villain'],
       ['Echo', p => String(p.abilities.vigilance.def), '12'],
       ['Doctor Strange', p => [p.damage.ego.mult, p.abilities.ego.check].join(), '10,13'],
     ];
@@ -428,15 +428,17 @@ function check(name, fn) {
   check('coming back to a hero in play opens on their sheet', () =>
     (playedAgain.page === 'page-hero' && !playedAgain.open.length && playedAgain.name === 'Storm') || JSON.stringify(playedAgain));
 
+  // To the file, not the folder: opened from disk, a folder link shows Chrome's file
+  // listing instead of the game.
   check('the launcher links to it', () =>
-    /href="marvel\/"/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
+    /href="marvel\/index\.html"/.test(fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8')));
 
   // The rulebook sits beside the pack for reference, in a public repo. A broadened
   // ignore rule or a rename must not be what publishes it.
   check('the rulebook and its OCR stay out of the repo', () => {
     const ignore = fs.readFileSync(path.join(ROOT, '.gitignore'), 'utf8');
     return (/marvel-multiverse\/Marvel-Multiverse-RPG-Core-Rulebook\.\*/.test(ignore)
-      && /marvel-multiverse\/\.book\//.test(ignore)) || 'ignore rules are gone';
+      && /marvel-multiverse\/\.book\*\//.test(ignore)) || 'ignore rules are gone';   // .book (text PDF) and .book-scan
   });
 
   // ─── the sheet reads the character, instead of naming them ──────────────────
@@ -457,7 +459,7 @@ function check(name, fn) {
       ["MMR_POWER_RULES['Mighty 4'].rank", 4],
       ["MMR_POWER_RULES['Webslinging'].prereqs.join()", 'Webcasting'],
       ["MMR_TRAIT_RULES['Combat Reflexes'].effect",
-        'The character can react quickly in combat. This grants them one additional reaction each turn.'],
+        'The character can react quickly in combat. This grants them one additional reaction each round.'],
       ["MMR_TAG_RULES['X-Gene'].effect",
         'The character has mutant genes that cause them to develop super-powers.\n\nRestriction: For mutants only.'],
     ];
@@ -489,9 +491,9 @@ function check(name, fn) {
         g:Array.from(new Set(out.tags))});})()`);
     const m = JSON.parse(miss);
     if (m.p.length || m.t.length) return 'unresolved: ' + miss;
-    // Doctor Strange's page prints a tag the book never defines; the sheet shows the
-    // name with nothing under it rather than inventing a rule for it.
-    return (m.g.length === 1 && m.g[0] === 'Prescription Pad') || 'unresolved tags: ' + miss;
+    // The scan's Doctor Strange printed a Prescription Pad tag the book never defined; the
+    // corrected printing dropped it, so now every tag resolves too.
+    return !m.g.length || 'unresolved tags: ' + miss;
   });
   check('[rules] a name with the character\'s own particulars on it still resolves', () => {
     const cases = [
@@ -616,7 +618,7 @@ function check(name, fn) {
     const r = ev("(function(){var c=S.char,p=mmrProfile('iron-man-tony-stark');return ["
       + "c.sheet.health===123,c.sheet.realName==='ZZBASE',c.sheet.abilities.melee.score===4,"
       + "c.sheet.damage.melee.mult===9,c.sheet.speeds.fly===20,c.sheet.history==='ZZHIST',"
-      + "p.health===75,p.realName==='Anthony \"Tony\" Stark',p.abilities.melee.score===3,"
+      + "p.health===90,p.realName==='Anthony \"Tony\" Stark',p.abilities.melee.score===3,"
       + "c.blocks.abilities.melee===4];})()");
     return r.every(Boolean) || JSON.stringify(r);
   });
@@ -644,20 +646,20 @@ function check(name, fn) {
     return r.every(Boolean) || JSON.stringify(r);
   });
   check('[own] and the book is still the book in a fresh window', () =>
-    (back.eval("mmrProfile('iron-man-tony-stark').health") === 75
+    (back.eval("mmrProfile('iron-man-tony-stark').health") === 90
       && back.eval("mmrProfile('iron-man-tony-stark').realName") === 'Anthony "Tony" Stark')
     || 'the saved edits came back as the catalogue');
 
   // ─── the armor ─────────────────────────────────────────────────────────────
   check('[own] an armor is an overlay: it changes the sheet and not the base', () => {
     ev("mmrLoadoutNew('Hulkbuster');mmrOwnSet('health',100);mmrOwnSet('realName','ZZSUIT');"
-      + "mmrOwnAdd('traits','Immovable');mmrOwnRemove('powers','Accuracy 1')");
+      + "mmrOwnAdd('traits','Immovable');mmrOwnRemove('powers','Discipline 1')");
     const r = ev("(function(){var c=S.char,e=mmrEffective(c);return ["
       + "e.health===100,c.sheet.health===123,"
       + "e.realName==='ZZSUIT',c.sheet.realName==='ZZBASE',"
       + "e.traits.indexOf('Immovable')>=0,c.sheet.traits.indexOf('Immovable')<0,"
-      + "!e.powers.some(function(x){return x.name==='Accuracy 1'}),"
-      + "c.sheet.powers.some(function(x){return x.name==='Accuracy 1'})];})()");
+      + "!e.powers.some(function(x){return x.name==='Discipline 1'}),"
+      + "c.sheet.powers.some(function(x){return x.name==='Discipline 1'})];})()");
     return r.every(Boolean) || JSON.stringify(r);
   });
   // Read the CARDS, not the whole tab: the Loadouts card is supposed to print both
@@ -671,12 +673,12 @@ function check(name, fn) {
     const bg = bgText();
     if (bg.indexOf('ZZSUIT') < 0) return 'the armor is not on the sheet: ' + bg.slice(0, 120);
     if (bg.indexOf('ZZBASE') >= 0) return 'the base value is on the sheet while the armor is on';
-    return powText().indexOf('Accuracy 1') < 0 || 'a power the armor removes is still drawn';
+    return powText().indexOf('Discipline 1') < 0 || 'a power the armor removes is still drawn';
   });
   check('[own] taking it off puts the base sheet back', () => {
     ev("mmrLoadoutActivate('base')");
     const bg = bgText();
-    return (bg.indexOf('ZZBASE') >= 0 && bg.indexOf('ZZSUIT') < 0 && powText().indexOf('Accuracy 1') >= 0)
+    return (bg.indexOf('ZZBASE') >= 0 && bg.indexOf('ZZSUIT') < 0 && powText().indexOf('Discipline 1') >= 0)
       || 'the base sheet did not come back: ' + bg.slice(0, 120);
   });
   check('[own] the delta names exactly what the armor changes', () => {
@@ -685,7 +687,7 @@ function check(name, fn) {
     const has = (how, text) => list_.some(x => x.how === how && String(x.text) === text);
     const set = f => list_.filter(x => x.how === 'set' && x.what === f)[0];
     if (!has('add', 'Immovable')) return 'the added trait is missing: ' + d;
-    if (!has('remove', 'Accuracy 1')) return 'the removed power is missing: ' + d;
+    if (!has('remove', 'Discipline 1')) return 'the removed power is missing: ' + d;
     const hp = set('Health');
     if (!hp || hp.from !== 123 || hp.to !== 100) return 'Health reads ' + JSON.stringify(hp);
     // Nothing it does NOT change may appear: that is what makes this screen readable.
@@ -737,7 +739,7 @@ function check(name, fn) {
     const r = ev("(function(){var c=S.char;mmrOwnSet('health',500);c.profileFields.health='stale';"
       + "var d=mmrProfileDrift(c).map(function(x){return x.field});"
       + "var kept=c.sheet.health;mmrTakeBookField('health');"
-      + "return [d.indexOf('health')>=0,kept===500,c.sheet.health===75,mmrProfileDrift(c).length===0,"
+      + "return [d.indexOf('health')>=0,kept===500,c.sheet.health===90,mmrProfileDrift(c).length===0,"
       + "c.sheet.realName==='ZZBASE',c.sheet.history==='ZZHIST',"
       + "c.sheet.abilities.melee.score===4];})()");
     return r.every(Boolean) || JSON.stringify(r);
@@ -795,7 +797,7 @@ function check(name, fn) {
     ev("_mmrOfficialQuery='Iron Man';_mmrOfficialKind='';_mmrOfficialOpen={'iron-man-tony-stark':true};mmrRepaintOfficial()");
     const t = list().textContent;
     if (t.indexOf('ZZBASE') >= 0 || t.indexOf('ZZSUIT') >= 0) return 'a save\'s edits leaked into the book';
-    return (t.indexOf('Tony Stark') >= 0 && /Accuracy 1/.test(t)) || t.slice(0, 160);
+    return (t.indexOf('Tony Stark') >= 0 && /Discipline 1/.test(t)) || t.slice(0, 160);
   });
   check('[own] the roster mirror carries the edits, with nothing undefined', () => {
     ev("syncHeroToRoster();save()");
@@ -817,6 +819,53 @@ function check(name, fn) {
     const open = doc.getElementById('hero-sheet').querySelectorAll('.mmr-in').length;
     ev("sysToggleEdit()");
     return (read === 0 && open > 20) || 'read-only ' + read + ' fields, editing ' + open;
+  });
+  // The numbers you play from are the biggest thing on the hero sheet: one box per
+  // ability, Health and Focus their own boxes — not a small table in a third of the page.
+  check('[layout] the hero sheet draws six ability boxes and the two tracks, reading and editing', () => {
+    const look = () => {
+      const s = doc.getElementById('hero-sheet');
+      const abs = [...s.querySelectorAll('.mmr-band .mmr-ab')];
+      return {
+        heads: abs.map(a => a.querySelector('.mmr-ab-h').textContent.replace(/^./, '')).join(','),
+        scored: abs.filter(a => a.querySelector('.mmr-ab-s').textContent.trim() || a.querySelector('.mmr-ab-s input')).length,
+        tracks: [...s.querySelectorAll('.mmr-vband .mmr-vt-k')].map(k => k.textContent).slice(0, 2).join(','),
+        table: !!s.querySelector('table.mmr-abil'),
+        inputs: s.querySelectorAll('.mmr-band input').length,
+      };
+    };
+    ev("_sysEdit=false;showTab('hero')");
+    const read = look();
+    ev("sysToggleEdit()");
+    const edit = look();
+    ev("sysToggleEdit()");
+    const six = 'Melee,Agility,Resilience,Vigilance,Ego,Logic';
+    const ok = read.heads === six && read.scored === 6 && read.tracks === 'Health,Focus' && !read.table && !read.inputs
+      && edit.heads === six && edit.scored === 6 && edit.tracks === 'Health,Focus' && !edit.table && edit.inputs === 30;
+    return ok || JSON.stringify({ read, edit });
+  });
+  // A contents page cost a sheet of paper on every print. Old saves hold toc:true as the
+  // default they were given, so that key is dropped rather than honoured.
+  check('[print] no contents page unless asked, even for a save that stored the old default', () => {
+    const r = ev("(function(){var k=storeKey('print_prefs'),was=localStorage.getItem(k);"
+      + "localStorage.setItem(k,JSON.stringify({items:[],opts:{toc:true}}));_prSel=null;prLoadPrefs();"
+      + "var off=_prOpts.contents===false&&!('toc' in _prOpts)&&prPageCount()===0;"
+      + "_prSel=null;if(was===null)localStorage.removeItem(k);else localStorage.setItem(k,was);prLoadPrefs();return off;})()");
+    return r === true || 'contents page still on';
+  });
+  check('[print] the printed sheet opens with six ability boxes, then Health and Focus with room to write', () => {
+    const h = ev('prBlockSheetHTML(S.char,{})');
+    const d = new dom.window.DOMParser().parseFromString(h, 'text/html');
+    const heads = [...d.querySelectorAll('.pr-band .pr-ab-h')].map(e => e.textContent.replace(/^./, '')).join(',');
+    const tracks = [...d.querySelectorAll('.pr-vband .pr-vt .pr-vt-k')].slice(0, 2).map(e => e.textContent).join(',');
+    const now = d.querySelectorAll('.pr-vt-now').length;
+    const ok = heads === 'Melee,Agility,Resilience,Vigilance,Ego,Logic' && tracks === 'Health,Focus' && now === 2
+      && h.indexOf(' / def ') < 0;
+    return ok || JSON.stringify({ heads, tracks, now });
+  });
+  check('[layout] the Official tab\'s narrow card still uses the compact table', () => {
+    const h = ev("mmrStatBlockHTML(mmrProfile('iron-man-tony-stark'),{})");
+    return (h.indexOf('mmr-abil') >= 0 && h.indexOf('mmr-band') < 0) || 'the narrow block changed';
   });
   check('[print] the printed sheet is the armor you have on', () => {
     ev("mmrLoadoutNew('Mark L');mmrOwnSet('realName','ZZPRINT')");

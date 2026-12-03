@@ -515,8 +515,8 @@ function mmrDismissDrift() {
 }
 
 // ─── the legality report, which reports and does not refuse ──────────────────
-// The book's own pregens are illegal by its creation rules — Iron Man prints 75 Health
-// on Resilience 3 — and §3A settled that we keep what the book prints. So this says what
+// The book's own pregens are not always legal by its creation rules — 12 print a power
+// without its prerequisite — and §3A settled that we keep what the book prints. So this says what
 // is off and changes nothing. The wizard (M4) is where a pick gets refused, because
 // there the player is spending a budget.
 function mmrTierOf(name) {

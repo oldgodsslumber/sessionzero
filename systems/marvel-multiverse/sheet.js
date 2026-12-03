@@ -61,8 +61,8 @@ function mmrRuleFor(table, raw) {
     const t = tries[i];
     if (table && table[t.key]) return { name: t.key, note: t.note, rule: table[t.key] };
   }
-  // Nothing printed under that name. Doctor Strange's Prescription Pad is the one such
-  // tag in the book, and the honest thing is the name with no rule under it.
+  // Nothing printed under that name (the scan's Doctor Strange had a Prescription Pad tag the
+  // book never defined; the corrected printing dropped it). Show the name with no rule under it.
   return { name: name, note: '', rule: null };
 }
 function mmrPowerRule(name) { return mmrRuleFor(MMR_POWER_RULES, name); }
@@ -212,6 +212,75 @@ function mmrAbilitiesHTML(p, ed) {
   });
   return h + '</tbody></table>'
     + (ed ? '<div class="mmr-hint">Damage is the multiplier and then the flat bonus.</div>' : '');
+}
+
+// ─── the hero sheet's top: big numbers, the way the printed sheet sets them ─────
+// The narrow card in the Official tab keeps the compact table and tiles above; these are
+// for the hero sheet, which has the page to itself. The abilities and the two tracks are
+// what a player looks up every round, so they are the largest type on the page: one box
+// per ability in M.A.R.V.E.L. order, the score big (it is what goes on an attack roll),
+// Defense, the non-combat check and damage under it.
+function mmrBandNum(v, fn, a, k, cls) {
+  return `<input class="mmr-in mmr-in-n${cls ? ' ' + cls : ''}" type="number" value="${esc(String(v === undefined || v === null ? '' : v))}"`
+    + ` oninput="${fn}('${a}','${k}',this.value)">`;
+}
+function mmrAbilityBandHTML(p, ed) {
+  let h = `<div class="mmr-band${ed ? ' is-edit' : ''}">`;
+  MMR_ABILITY_ORDER.forEach(([k, n]) => {
+    const a = (p.abilities || {})[k] || {}, d = (p.damage || {})[k];
+    const row = (lbl, v) => `<div class="mmr-ab-r"><span class="mmr-ab-k">${lbl}</span><span class="mmr-ab-n">${v}</span></div>`;
+    h += `<div class="mmr-ab"><div class="mmr-ab-h"><span class="mmr-ab-l">${esc(n[0])}</span>${esc(n)}</div>`;
+    if (ed) {
+      h += `<div class="mmr-ab-s">${mmrBandNum(a.score, 'mmrOwnAbilitySet', k, 'score', 'mmr-in-big')}</div>`
+        + row('Defense', mmrBandNum(a.def, 'mmrOwnAbilitySet', k, 'def'))
+        + row('Check', mmrBandNum(a.check, 'mmrOwnAbilitySet', k, 'check'))
+        + row('Damage', `<span class="mmr-dmg-c">${mmrBandNum(d ? d.mult : '', 'mmrOwnDamageSet', k, 'mult')}`
+          + `${mmrBandNum(d ? d.ability : '', 'mmrOwnDamageSet', k, 'ability')}</span>`);
+    } else {
+      const sc = a.score === undefined || a.score === null || a.score === '' ? '–' : mmrMod(+a.score);
+      h += `<div class="mmr-ab-s">${esc(sc)}</div>`
+        + row('Defense', esc(String(a.def === undefined || a.def === null ? '–' : a.def)))
+        + row('Check', esc(a.check === undefined || a.check === null || a.check === '' ? '–' : mmrMod(+a.check)))
+        + (d ? row('Damage', esc('×' + d.mult + ' ' + mmrMod(d.ability))) : '');
+    }
+    h += '</div>';
+  });
+  return h + '</div>'
+    + (ed ? '<div class="mmr-hint">Damage is the multiplier and then the flat bonus. Leave both empty for an ability that deals none.</div>' : '');
+}
+
+// Health and Focus as the two big boxes, everything else read once a scene beside them.
+function mmrVitalsBandHTML(p, ed) {
+  const big = (k, v, drField, drV) => `<div class="mmr-vt"><div class="mmr-vt-k">${k}</div>`
+    + (ed
+      ? `<div class="mmr-vt-v">${mmrIn(k.toLowerCase(), v, true).replace('class="mmr-in"', 'class="mmr-in mmr-in-n mmr-in-big"')}</div>`
+        + `<div class="mmr-vt-s"><label>DR</label>${mmrIn(drField, drV, true).replace('class="mmr-in"', 'class="mmr-in mmr-in-n"')}</div>`
+      : `<div class="mmr-vt-v">${esc(String(v === undefined || v === null || v === '' ? '–' : v))}</div>`
+        + `<div class="mmr-vt-s">DR ${esc(String(drV ? mmrSigned(drV) : 0))}</div>`)
+    + '</div>';
+  let h = `<div class="mmr-vband${ed ? ' is-edit' : ''}">`;
+  h += big('Health', p.health, 'healthDR', p.healthDR);
+  h += big('Focus', p.focus, 'focusDR', p.focusDR);
+  h += '<div class="mmr-vt is-misc">';
+  if (ed) {
+    h += '<div class="mmr-fgrid">' + mmrField('Rank', 'rank', p.rank, true) + mmrField('Karma', 'karma', p.karma, true)
+      + mmrField('Initiative', 'init', p.init, true)
+      + `<div class="mmr-f"><label>Edge</label><label class="mmr-chk">`
+      + `<input type="checkbox"${p.initEdge ? ' checked' : ''} onchange="mmrOwnSetBool('initEdge',this.checked)">`
+      + ` on initiative</label></div></div>`
+      + `<div class="mmr-f"><label>Speed</label><input class="mmr-in" value="${esc(mmrSpeedText(p))}"`
+      + ` title="Name and number, comma separated: Run 6, Climb 3, Jump 30"`
+      + ` oninput="mmrOwnSpeedsSet(this.value)"></div>`;
+  } else {
+    const mini = (k, v, sub) => `<div class="mmr-vm"><div class="mmr-vt-k">${k}</div><div class="mmr-vm-v">${v}</div>${sub || ''}</div>`;
+    h += '<div class="mmr-vms">' + mini('Karma', esc(String(p.karma)))
+      + mini('Initiative', esc(mmrSigned(p.init)), p.initEdge ? '<div class="mmr-vt-s">with an edge</div>' : '') + '</div>';
+    // One span per speed, so a phone can stack them in the narrow third box and a wide
+    // card can run them along one line.
+    const sp = Object.keys(p.speeds || {}).map(k => `<span class="mmr-vsp-i">${esc(k[0].toUpperCase() + k.slice(1) + ' ' + p.speeds[k])}</span>`);
+    if (sp.length) h += `<div class="mmr-vsp"><div class="mmr-vt-k">Speed</div>${sp.join('')}</div>`;
+  }
+  return h + '</div></div>';
 }
 
 // A power: name, the chips that decide whether you can use it this turn, then the rule.
@@ -381,8 +450,8 @@ function mmrReportHTML() {
     _mmrReport.forEach(r => { h += `<li><b>${esc(r.what)}</b> ${esc(r.text)}</li>`; });
     h += '</ul>';
   }
-  h += `<div class="mmr-hint">Nothing here is enforced, and the book's own characters trip it: Iron Man prints 75 Health `
-    + `on Resilience 3. Defense and non-combat Checks are not checked at all, because size and powers move them `
+  h += `<div class="mmr-hint">Nothing here is enforced, and the book's own characters trip it: Black Widow prints `
+    + `Counterstrike Technique without Fast Strikes. Defense and non-combat Checks are not checked at all, because size and powers move them `
     + `legitimately. The pick budget arrives with the creation wizard.</div>`;
   return h + '</section>';
 }
@@ -420,9 +489,17 @@ function mmrStatBlockHTML(p, opts) {
       ? 'Editing <b>' + esc(lo) + '</b> — what you change here belongs to this loadout, and the base sheet keeps its own values.'
       : 'Editing the base sheet — what you change here is true of this ' + esc(lex('hero')) + ' in every loadout.'}</div>`;
   }
-  h += card('is-vitals', 'Vitals', mmrVitalsHTML(p, ed));
-  h += card('is-abil' + (ed ? ' is-edit' : ''), 'Abilities', mmrAbilitiesHTML(p, ed));
-  h += card('is-bg' + (ed ? ' is-edit' : ''), 'Background', mmrBackgroundHTML(p, ed));
+  if (opts.wide) {
+    // The page to itself: abilities across the top, the two tracks under them, and the
+    // background — six short text fields — taking a row of its own below.
+    h += card('mmr-wide is-band', 'Abilities', mmrAbilityBandHTML(p, ed));
+    h += card('mmr-wide is-vband', 'Vitals', mmrVitalsBandHTML(p, ed));
+    h += card('mmr-wide is-bg is-bg-wide' + (ed ? ' is-edit' : ''), 'Background', mmrBackgroundHTML(p, ed));
+  } else {
+    h += card('is-vitals', 'Vitals', mmrVitalsHTML(p, ed));
+    h += card('is-abil' + (ed ? ' is-edit' : ''), 'Abilities', mmrAbilitiesHTML(p, ed));
+    h += card('is-bg' + (ed ? ' is-edit' : ''), 'Background', mmrBackgroundHTML(p, ed));
+  }
   if (p.formNote || ed) h += card('mmr-wide', 'Note', ed
     ? `<textarea class="mmr-in" rows="2" oninput="mmrOwnSet('formNote',this.value)" placeholder="A rules note — an alternate form, a condition">${esc(p.formNote || '')}</textarea>`
     : `<div class="mmr-eff mmr-eff-on">${esc(p.formNote)}</div>`);
@@ -536,21 +613,34 @@ function mmrSheetPrintHTML(ch) {
       ? '<br>Other loadouts: ' + E(mmrLoadouts(ch).filter(l => l.name !== lo).map(l => l.name || 'Unnamed').join(', '))
       : '')
     + (p.formNote ? '<br>' + E(p.formNote) : '') + '</div>';
+  // The top of the page is the screen's top: the six abilities as boxes across the full
+  // width, score biggest, then Health and Focus as boxes with room to write what they
+  // are now. Black frames and no fills, so the ink saver has nothing to take away.
+  const dash = v => (v === undefined || v === null || v === '' ? '–' : v);
+  h += '<div class="pr-band">' + MMR_ABILITY_ORDER.map(([k, n]) => {
+    const a = (p.abilities || {})[k] || {}, d = (p.damage || {})[k];
+    const r = (lbl, v) => `<div class="pr-ab-r"><span class="pr-ab-k">${lbl}</span><span class="pr-ab-n">${E(String(v))}</span></div>`;
+    return `<div class="pr-ab"><div class="pr-ab-h"><span class="pr-ab-l">${E(n[0])}</span>${E(n)}</div>`
+      + `<div class="pr-ab-s">${E(a.score === undefined || a.score === null || a.score === '' ? '–' : mmrMod(+a.score))}</div>`
+      + r('Defense', dash(a.def)) + r('Check', a.check === undefined || a.check === null || a.check === '' ? '–' : mmrMod(+a.check))
+      + (d ? r('Damage', '×' + d.mult + ' ' + mmrMod(d.ability)) : '')
+      + '</div>';
+  }).join('') + '</div>';
+  const track = (k, v, dr) => `<div class="pr-vt"><div class="pr-vt-k">${k}</div>`
+    + `<div class="pr-vt-row"><div><div class="pr-vt-v">${E(String(dash(v)))}</div>`
+    + `<div class="pr-vt-s">max · DR ${E(String(dr ? mmrSigned(dr) : 0))}</div></div>`
+    + `<div class="pr-vt-now"><span>now</span></div></div></div>`;
+  h += '<div class="pr-vband">' + track('Health', p.health, p.healthDR) + track('Focus', p.focus, p.focusDR)
+    + `<div class="pr-vt is-misc"><div class="pr-vms">`
+    + `<div><div class="pr-vt-k">Karma</div><div class="pr-vm-v">${E(String(dash(p.karma)))}<span class="pr-vm-now"></span></div></div>`
+    + `<div><div class="pr-vt-k">Initiative</div><div class="pr-vm-v">${E(mmrSigned(p.init))}</div>`
+    + (p.initEdge ? '<div class="pr-vt-s">with an edge</div>' : '') + '</div></div>'
+    + (mmrSpeedText(p) ? `<div class="pr-vsp"><span class="pr-vt-k">Speed</span> ${E(mmrSpeedText(p).replace(/, /g, ' · '))}</div>` : '')
+    + '</div></div>';
+  const bg = [['Real name', p.realName], ['Origin', p.origin], ['Occupation', p.occupation],
+    ['Size', p.size], ['Teams', p.teams], ['Base', p.base]].filter(r => r[1]);
+  if (bg.length) h += '<div class="pr-bg">' + bg.map(r => `<div><span class="pr-id-l">${E(r[0])}</span>${E(String(r[1]))}</div>`).join('') + '</div>';
   h += '<div class="pr-cols">';
-  h += blk('Vitals', rows([
-    ['Health', p.health + (p.healthDR ? ' (DR ' + p.healthDR + ')' : '')],
-    ['Focus', p.focus + (p.focusDR ? ' (DR ' + p.focusDR + ')' : '')],
-    ['Karma', p.karma],
-    ['Initiative', mmrSigned(p.init) + (p.initEdge ? ' with an edge' : '')],
-    ['Speed', mmrSpeedText(p)],
-  ]));
-  h += blk('Abilities', '<table class="pr-t"><tbody>' + MMR_ABILITY_ORDER.map(([k, n]) => {
-    const a = p.abilities[k], d = p.damage[k];
-    return `<tr><td class="pr-nm">${E(n)}</td><td class="pr-n">${E(a.score + ' / def ' + a.def + ' / ' + mmrMod(a.check)
-      + (d ? ' / ×' + d.mult + ' ' + mmrMod(d.ability) : ''))}</td></tr>`;
-  }).join('') + '</tbody></table>');
-  h += blk('Background', rows([['Real name', p.realName], ['Origin', p.origin], ['Occupation', p.occupation],
-    ['Size', p.size], ['Teams', p.teams], ['Base', p.base]]));
 
   // Each entry is its own .pr-blk, flowing through the two columns the print
   // stylesheet already sets. Wrapping Powers in ONE block instead made it span the

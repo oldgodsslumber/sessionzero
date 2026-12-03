@@ -37,7 +37,8 @@ function joinLines(lines, v) {
           && (!known(v, joined) || inBook(v, head[1] + '-' + tail[1]) > inBook(v, joined)));
       }
       out = keep ? out + t : out.slice(0, -1) + t;
-    } else out += ' ' + t;
+    } else if (out.endsWith('—')) out += t;   // the book closes up its em dashes: "Goblin—and"
+    else out += ' ' + t;
   });
   return out;
 }

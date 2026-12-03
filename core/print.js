@@ -88,6 +88,33 @@ body{font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;color:#111;backgrou
 /* The vitals, above the keypad, on the page you keep in front of you. All four
    change constantly, so each one prints what it is now AND somewhere to write
    what it becomes: boxes to cross off and a ruled line for the running figure. */
+/* Marvel's top of the page, the way its own printed sheet sets it: six ability boxes
+   across, the score the biggest number on the page, then Health and Focus with a box
+   to write the running figure in. Frames only, no fills. */
+.pr-band{display:grid;grid-template-columns:repeat(6,1fr);gap:5pt;margin-bottom:6pt}
+.pr-ab{border:1pt solid #101410;border-radius:3pt;padding:3pt 5pt 3pt;break-inside:avoid}
+.pr-ab-h{font-family:'Oswald',sans-serif;font-size:7.5pt;font-weight:600;text-transform:uppercase;
+  letter-spacing:.6px;color:#3d4a3e;white-space:nowrap;display:flex;align-items:baseline;gap:3pt}
+.pr-ab-l{font-size:12pt;font-weight:700;color:#101410;letter-spacing:0}
+.pr-ab-s{font-family:'Oswald',sans-serif;font-size:22pt;font-weight:600;line-height:1;margin:1pt 0 2pt}
+.pr-ab-r{display:flex;justify-content:space-between;align-items:baseline;border-top:.5pt solid #b9c3ba;padding:1.2pt 0}
+.pr-ab-k{font-family:'Oswald',sans-serif;font-size:6.5pt;text-transform:uppercase;letter-spacing:.6px;color:#68786a}
+.pr-ab-n{font-family:'Oswald',sans-serif;font-size:10.5pt;font-weight:600}
+.pr-vband{display:grid;grid-template-columns:1fr 1fr 1.5fr;gap:5pt;margin-bottom:6pt}
+.pr-vt{border:1pt solid #101410;border-radius:3pt;padding:3pt 6pt 4pt;break-inside:avoid}
+.pr-vt-k{font-family:'Oswald',sans-serif;font-size:7.5pt;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:#3d4a3e}
+.pr-vt-row{display:flex;justify-content:space-between;align-items:flex-end;gap:6pt}
+.pr-vt-v{font-family:'Oswald',sans-serif;font-size:20pt;font-weight:600;line-height:1}
+.pr-vt-s{font-size:6.8pt;color:#68786a}
+.pr-vt-now{width:52pt;height:26pt;border:.75pt solid #101410;border-radius:2pt;position:relative}
+.pr-vt-now span{position:absolute;top:1pt;left:3pt;font-family:'Oswald',sans-serif;font-size:5.5pt;
+  text-transform:uppercase;letter-spacing:.6px;color:#9aa79c}
+.pr-vms{display:flex;gap:16pt}
+.pr-vm-v{font-family:'Oswald',sans-serif;font-size:14pt;font-weight:600;line-height:1.1;display:flex;align-items:flex-end;gap:5pt}
+.pr-vm-now{display:inline-block;width:24pt;border-bottom:.75pt solid #101410;height:12pt}
+.pr-vsp{font-size:8.5pt;margin-top:3pt}
+.pr-bg{display:grid;grid-template-columns:repeat(3,1fr);gap:1pt 12pt;font-size:8.5pt;line-height:1.35;
+  margin-bottom:8pt;padding-bottom:5pt;border-bottom:1pt solid #101410}
 .pr-vit{display:grid;grid-template-columns:1fr 1fr;gap:6pt 12pt;margin-bottom:8pt}
 .pr-vit-b{border:.75pt solid #101410;border-radius:3pt;padding:4pt 6pt 5pt}
 .pr-vit-b.is-wide{grid-column:1 / -1}
@@ -334,8 +361,12 @@ function prLoadPrefs(){
   // the Print tab in came up already holding another game's characters and maps.
   try{const p=JSON.parse(localStorage.getItem(storeKey('print_prefs')))||{};
     _prSel=Array.isArray(p.items)?p.items:[];
-    _prOpts=Object.assign({toc:true,guides:true,ink:false,paper:'letter'},p.opts||{});
-  }catch(e){_prSel=[];_prOpts={toc:true,guides:true,ink:false,paper:'letter'};}
+    // The contents page is opt-in under its own key. It used to be on by default as
+    // `toc`, and every save holds that default, so the old key is dropped rather than
+    // read: a page of names before the sheets was a wasted sheet of paper.
+    const o=Object.assign({},p.opts||{});delete o.toc;
+    _prOpts=Object.assign({contents:false,guides:true,ink:false,paper:'letter'},o);
+  }catch(e){_prSel=[];_prOpts={contents:false,guides:true,ink:false,paper:'letter'};}
 }
 function prSavePrefs(){try{localStorage.setItem(storeKey('print_prefs'),JSON.stringify({items:_prSel,opts:_prOpts}));}catch(e){}}
 
@@ -436,7 +467,7 @@ function prCarriedPageCount(){
   const cs=block.containers||[];
   return (cs.some(c=>c.kind==='slots')?1:0)+cs.filter(c=>c.kind!=='slots').length;
 }
-function prPageCount(){prLoadPrefs();const runs=prRuns();let n=_prOpts.toc?1:0;
+function prPageCount(){prLoadPrefs();const runs=prRuns();let n=_prOpts.contents?1:0;
   const extra=prCarriedPageCount();
   runs.forEach(r=>{const per=(PR_DENS[r.d]||PR_DENS.full).per;
     n+=Math.ceil(r.items.length/per);
@@ -506,11 +537,11 @@ function renderPrintCentre(){
   });
   h+=`</div>`;
   h+=`<div class="card" style="padding:11px"><div class="label mb-1">Paper</div>`;
-  h+=`<label class="pr-opt"><input type="checkbox" ${_prOpts.toc?'checked':''} onchange="prOpt('toc',this.checked)"> Contents page</label>`;
+  h+=`<label class="pr-opt"><input type="checkbox" ${_prOpts.contents?'checked':''} onchange="prOpt('contents',this.checked)"> Contents page</label>`;
   h+=`<label class="pr-opt"><input type="checkbox" ${_prOpts.guides?'checked':''} onchange="prOpt('guides',this.checked)"> Cut guides on card sheets</label>`;
   h+=`<label class="pr-opt"><input type="checkbox" ${_prOpts.ink?'checked':''} onchange="prOpt('ink',this.checked)"> Ink saver</label>`;
   h+=`<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:11px;color:var(--muted)">Size</span><select onchange="prOpt('paper',this.value)" style="font-size:11px;padding:3px 5px"><option value="letter" ${_prOpts.paper==='letter'?'selected':''}>Letter</option><option value="a4" ${_prOpts.paper==='a4'?'selected':''}>A4</option></select></div>`;
-  h+=`<div style="font-size:10px;color:var(--muted);margin-top:6px">All four can also be flipped in the preview window before you print.</div></div>`;
+  h+=`<div style="font-size:10px;color:var(--muted);margin-top:6px">Ink saver, cut guides and size can also be changed in the preview window.</div></div>`;
   h+=`<button class="btn btn-primary btn-full" ${_prSel.length?'':'disabled'} onclick="prOpenDoc()">🖨 Open print preview</button>`;
   h+=`</div></div>`;
   el.innerHTML=h;
@@ -1175,7 +1206,7 @@ function prBuildBody(){
       return;
     }
   });
-  if(_prOpts.toc&&toc.length){
+  if(_prOpts.contents&&toc.length){
     const groups={};toc.forEach(t=>{(groups[t.g]=groups[t.g]||[]).push(t.n);});
     let b='<div class="toc">';
     Object.keys(groups).forEach(g=>{b+=`<div class="toc-g">${prE(g)}</div>`;groups[g].forEach(n=>{b+=`<div>${prE(n)}</div>`;});});

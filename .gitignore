@@ -22,4 +22,4 @@ node_modules/
 # The Marvel rulebook scan and its OCR. Reference for building the pack, not part
 # of it: 145 MB of someone else's book in a public repo.
 systems/marvel-multiverse/Marvel-Multiverse-RPG-Core-Rulebook.*
-systems/marvel-multiverse/.book/
+systems/marvel-multiverse/.book*/

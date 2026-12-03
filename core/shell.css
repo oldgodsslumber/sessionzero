@@ -702,6 +702,84 @@ html[data-theme="dark"] .pg-title,html[data-theme="street"] .pg-title,html[data-
 .mmr-abil td{text-align:right;padding:4px;border-top:1px solid var(--border);font-variant-numeric:tabular-nums}
 .mmr-abil-s{font-weight:700}
 
+/* The hero sheet's top, set the way the printed sheet sets it: the six abilities as
+   boxes with the score as the biggest number on the page, then Health and Focus as two
+   big boxes. Column counts follow the CARD's width (a container query), not the
+   window's, because the same block opens inside the Official tab's shelf too:
+   six across, then three by two, then two by three — never four and two. */
+.mmr-card.is-band,.mmr-card.is-vband{container-type:inline-size}
+.mmr-band{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+@container (min-width:760px){.mmr-band{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}}
+.mmr-ab{border:1px solid var(--border);border-radius:var(--radius-btn);background:var(--surface2);
+  padding:6px 7px 5px;min-width:0}
+.mmr-ab-h{font-family:var(--font-label);font-size:9.5px;font-weight:600;text-transform:uppercase;
+  letter-spacing:.06em;color:var(--muted);display:flex;align-items:baseline;gap:4px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.mmr-ab-l{font-size:15px;font-weight:700;color:var(--accent);letter-spacing:0}
+.mmr-ab-s{font-family:var(--font-label);font-size:28px;font-weight:700;line-height:1.05;
+  font-variant-numeric:tabular-nums;margin:1px 0 3px}
+.mmr-ab-r{display:flex;justify-content:space-between;align-items:baseline;gap:4px;
+  border-top:1px solid var(--border);padding:2px 0}
+.mmr-ab-k{font-family:var(--font-label);font-size:8.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.mmr-ab-n{font-family:var(--font-label);font-size:14px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+@container (min-width:760px){
+  .mmr-ab{padding:8px 10px 9px}
+  .mmr-ab-h{font-size:11px;letter-spacing:.09em;gap:6px}
+  .mmr-ab-l{font-size:17px}
+  .mmr-ab-s{font-size:38px;margin:2px 0 6px}
+  .mmr-ab-r{gap:6px;padding:3px 0}
+  .mmr-ab-k{font-size:9.5px;letter-spacing:.08em}
+  .mmr-ab-n{font-size:17px}
+}
+/* Editing, five boxes per ability do not fit a third of a phone: two across there. */
+.mmr-band.is-edit{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container (min-width:420px){.mmr-band.is-edit{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container (min-width:760px){.mmr-band.is-edit{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.mmr-band.is-edit .mmr-ab-n{display:flex;justify-content:flex-end}
+.mmr-band.is-edit .mmr-ab-n .mmr-in.mmr-in-n{width:52px;font-size:15px}
+.mmr-band.is-edit .mmr-dmg-c .mmr-in.mmr-in-n{width:44px}
+.mmr-in.mmr-in-big{font-family:var(--font-label);font-size:28px;font-weight:700;padding:2px 8px;width:100%;max-width:110px;text-align:left}
+
+.mmr-vband{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:6px}
+@container (min-width:760px){.mmr-vband{grid-template-columns:1fr 1fr 1.6fr;gap:8px}}
+.mmr-vt{border:1px solid var(--border);border-radius:var(--radius-btn);background:var(--surface2);
+  padding:6px 8px 7px;min-width:0}
+.mmr-vt-k{font-family:var(--font-label);font-size:10px;font-weight:600;text-transform:uppercase;
+  letter-spacing:.08em;color:var(--muted)}
+.mmr-vt-v{font-family:var(--font-label);font-size:30px;font-weight:700;line-height:1.05;
+  font-variant-numeric:tabular-nums;margin:1px 0 2px}
+.mmr-vt-s{font-family:var(--font-label);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.mmr-vt-s label{font-size:9.5px;text-transform:uppercase;letter-spacing:.08em;flex:0 0 auto}
+.mmr-vt-s .mmr-in.mmr-in-n{width:64px;font-size:14px}
+.mmr-vms{display:flex;gap:10px;flex-wrap:wrap}
+.mmr-vm-v{font-family:var(--font-label);font-size:19px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.mmr-vm .mmr-vt-s{font-size:10px}
+.mmr-vsp{margin-top:4px;font-size:12px;line-height:1.35}
+/* Narrow, the speeds stack in the third box; wide, they run along one line. */
+.mmr-vsp-i{display:block}
+@container (min-width:760px){
+  .mmr-vt{padding:8px 12px 9px}
+  .mmr-vt-k{font-size:11px}
+  .mmr-vt-v{font-size:38px;margin:2px 0 3px}
+  .mmr-vt-s{font-size:13px}
+  .mmr-vms{gap:22px}
+  .mmr-vm-v{font-size:26px}
+  .mmr-vsp{margin-top:6px;font-size:14px}
+  .mmr-vsp-i{display:inline}
+  .mmr-vsp-i+.mmr-vsp-i::before{content:' · '}
+}
+/* Editing on a narrow card: the third box is a form, which needs the row to itself. */
+.mmr-vband.is-edit{grid-template-columns:repeat(2,minmax(0,1fr))}
+.mmr-vband.is-edit .mmr-vt.is-misc{grid-column:1/-1}
+@container (min-width:760px){.mmr-vband.is-edit{grid-template-columns:1fr 1fr 1.6fr}
+  .mmr-vband.is-edit .mmr-vt.is-misc{grid-column:auto}}
+.mmr-vt.is-misc>.mmr-fgrid+.mmr-f{margin-top:7px}
+/* Background has a row of its own on the hero sheet: six short facts in columns, the
+   measure held by column-width rather than by the card. */
+.mmr-card.is-bg-wide:not(.is-edit)>.mmr-kv{break-inside:avoid}
+.mmr-card.is-bg-wide:not(.is-edit){column-width:260px;column-gap:24px}
+.mmr-card.is-bg-wide:not(.is-edit)>.mmr-card-t{column-span:all}
+
 /* Powers, under the set they came from. */
 .mmr-set+.mmr-set{margin-top:13px}
 .mmr-set-h{display:flex;align-items:center;gap:8px;margin-bottom:7px}
@@ -916,15 +994,8 @@ textarea.mmr-in{max-width:68ch}
      the line length is the card's and not the window's. */
   .mmr-sheet:not(.is-narrow){grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
   .mmr-wide{grid-column:1/-1}
-  /* Reading, the abilities are four numbers a row and fit a third of the sheet. Editing,
-     they are five boxes a row, and in a third of the sheet the row's own NAME is what
-     gets squeezed — "Resilience" came out three letters to a line down the side of the
-     table, which is the complaint this section answers, at the other end of the scale.
-     So the card takes two columns while it is being edited, and only then. */
-  .mmr-sheet:not(.is-narrow) .is-abil.is-edit{grid-column:span 2}
-  /* Which leaves Background alone on the next row with two thirds of it empty, so it
-     takes the row: six short text fields across read better than six down a column. */
-  .mmr-sheet:not(.is-narrow) .is-bg.is-edit{grid-column:1/-1}
+  /* The ability band, vitals and background each take a full row now (.mmr-wide), so
+     the old rule widening the abilities card while editing has nothing left to do. */
   /* column-width, so the number of columns is whatever the room allows and the
      measure stays put: widening the window adds a column, never a longer line. */
   .mmr-pow-grid{column-width:290px}

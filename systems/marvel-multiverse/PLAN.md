@@ -284,6 +284,17 @@ and Battle Ready, several Initiatives one off Vigilance. **One correction:** Ech
 defense prints as 2, which is 12. Three profiles carry a rules note (`formNote`): Emma Frost's
 crystalline form, Blade, Namor. Emma's slash values are stored as her human form plus that note.
 
+**2026-12-03: rebuilt from the corrected printing.** The text-layer PDF of the core book
+(`tools/pdftext.py` writes the same `ocr/` + `boxes.json` shapes the scan pipeline read, into
+`.book/`; the scan's OCR moved to `.book-scan/`) is an errata printing. It fixes Iron Man,
+Baron Zemo and Thanos above and 17 more of the oddities (overrides: 41 entries to 27; one new,
+Laura Kinney's Melee ×4, kept as printed), changes powers on ~20 characters (Accuracy →
+Discipline on Blue Marvel, Iron Man, Ikaris, Photon; Thing loses Abrasive; Thor loses Elemental
+Ricochet and Control Fog; Storm is Uncanny 2 + Group Flight; ...), and rewords three trait
+rules (Combat Reflexes "each round", Enhanced Physique gains an edge on Melee non-combat
+checks, Iron Will no longer limited to Ego). Every change was checked against the page.
+Power TEXT still comes from the Bullpen, as decided 2026-11-06.
+
 **Regenerating:** `node tools/parse-profiles.mjs .book tools/profile-overrides.json`, then
 `node tools/build-profiles.mjs .book profiles.js`. The second refuses to write while any
 doubt stands. Corrections go in the overrides file, never in `profiles.js`.
@@ -325,9 +336,9 @@ it has to be: Chapter 8 prints a name with the character's own particulars stuck
 `Animal Communication (Bugs)`, `Elemental Protection 3 (30 points to shatter)`,
 `Connections: Military (Dora Milaje)`, `Surprising Power (2) (Grand Illusion, Mirror Images)`
 — so it peels bracket groups one at a time, then a colon, then a trailing number, and shows
-the particulars beside the rule. Every power and trait on all 128 profiles resolves. One tag
-does not: Doctor Strange's **Prescription Pad**, which his page prints and Chapter 5 never
-defines, so it shows as a name with nothing under it.
+the particulars beside the rule. Every power, trait and tag on all 128 profiles resolves.
+(The scan's Doctor Strange printed a **Prescription Pad** tag that Chapter 5 never defines;
+the corrected printing dropped it. An unknown name still shows with nothing under it.)
 
 **Three surfaces, one renderer:** the hero sheet, an open card in the Official tab, and a
 copy on the table (through the new `SYS.npc.bodyExtra` hook). A table's copy is editable, so

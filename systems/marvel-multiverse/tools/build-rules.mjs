@@ -63,7 +63,8 @@ function headingAt(word, opener) {
   for (let i = 0; i < BOOK.length; i++) {
     if (BOOK[i].trim() !== word) continue;
     const next = BOOK.slice(i + 1, i + 4).map(l => l.trim()).filter(Boolean)[0] || '';
-    if (next.indexOf(opener) === 0) return i;
+    // Case-blind: the scan read a small-caps lead-in as capitals, the text layer as mixed case.
+    if (next.toUpperCase().indexOf(opener.toUpperCase()) === 0) return i;
   }
   return -1;
 }
@@ -149,7 +150,9 @@ function parseEntries(fromHeading, toHeading, known) {
       const prev = lastLine();
       if (!isKnown && prev && !/[.!?)"]$/.test(prev)) { add(l.t); continue; }
       flush();
-      cur = { name: l.t, page: l.page };
+      // Straight apostrophe, as the profiles spell it: the text PDF prints "Mahd Wy’ry"
+      // and a curly one leaves Black Bolt's tag resolving to nothing.
+      cur = { name: l.t.replace(/[‘’]/g, "'"), page: l.page };
       continue;
     }
     if (!cur) continue;
