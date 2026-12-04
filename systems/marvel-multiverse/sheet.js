@@ -164,7 +164,7 @@ function mmrItemValueLine(it, sheet) {
 }
 function mmrItemReadHTML(it, opts) {
   const sheet = opts.sheet || null, ch = opts.ch || null;
-  let h = `<div class="mmr-set mmr-item${it.lost ? ' is-lost' : ''}"><div class="mmr-set-h"><span class="mmr-set-n">${esc(it.name)}</span>`
+  let h = `<div class="mmr-set mmr-item${it.lost ? ' is-lost' : ''}"><div class="mmr-set-h"><span class="mmr-set-n">${esc(String(it.name || '').trim() || '(unnamed item)')}</span>`
     + `<span class="mmr-chip">${esc(it.kind)}</span>`
     + (sheet && it.held === 'borrowed' ? '<span class="mmr-chip">Borrowed</span>' : '')
     + (it.lost ? '<span class="mmr-chip is-warn">Lost</span>' : '')
@@ -215,7 +215,8 @@ function mmrItemEditHTML(it, opts) {
     const c = mmrItemOwnerCost(it, sheet);
     live += ` · costs this ${esc(lex('hero').toLowerCase())} <b>${c.cost}</b>` + (c.saved ? ` (already has ${esc(c.already.join(', '))})` : '');
   }
-  if (mmrItemPrinted(it) !== v.value) live += ` <button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemUseComputed(this.dataset.i)">Use ${v.value}</button>`;
+  if (mmrItemPrinted(it) !== v.value && !it.book) live += ` <button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemUseComputed(this.dataset.i)">Use ${v.value}</button>`;
+  else if (mmrItemPrinted(it) !== null && mmrItemPrinted(it) !== v.value) live += ` <span class="mmr-hint">The book prints ${esc(String(mmrItemPrinted(it)))}: its box can leave out powers the character already has.</span>`;
   h += `<div class="mmr-item-live">${live}</div>`;
   const weapon = mmrItemWeaponLine(it);
   const others = (it.powers || []).filter(p => p !== weapon);
@@ -223,7 +224,7 @@ function mmrItemEditHTML(it, opts) {
     + addRow('powers', 'mmr-dl-itempowers', 'Add a power or an item power (Uru, Summonable, Stackable…)');
   const w = weapon ? mmrWeaponParse(weapon) : null;
   if (w) {
-    const wf = (k, label, ph) => `<div class="mmr-f"><label>${label}</label><input class="mmr-in" value="${esc(w[k])}" placeholder="${esc(ph)}"`
+    const wf = (k, label, ph) => `<div class="mmr-f"><label>${label}</label><input class="mmr-in" id="mmr-w-${k}-${id}" value="${esc(w[k])}" placeholder="${esc(ph)}"`
       + ` data-i="${id}" oninput="mmrItemWeaponSet(this.dataset.i,'${k}',this.value)"></div>`;
     h += sub('Weapon') + `<div class="mmr-fgrid">${wf('reach', 'Melee range', 'Reach, Reach +1')}${wf('range', 'Thrown / ranged', '10, Unlimited')}`
       + `${wf('melee', 'Melee multiplier', '+1')}${wf('agility', 'Agility multiplier', '+1')}</div>`
@@ -239,7 +240,7 @@ function mmrItemEditHTML(it, opts) {
     + addRow('tags', 'mmr-dl-tags', 'Add a tag') + addRow('traits', 'mmr-dl-traits', 'Add a trait');
   h += `<div class="mmr-f"><label>Note</label><textarea class="mmr-in" rows="2" data-i="${id}" oninput="mmrItemSet(this.dataset.i,'note',this.value)">${esc(it.note || '')}</textarea></div>`;
   const checks = mmrItemChecks(it, sheet);
-  if (sheet && it.kind !== 'Battle Suit' && (it.held || 'owned') === 'owned' && !it.lost && !mmrItemHasPower(sheet, it.name)) {
+  if (sheet && it.kind !== 'Battle Suit' && (it.held || 'owned') === 'owned' && !it.lost && String(it.name || '').trim() && !mmrItemHasPower(sheet, it.name)) {
     h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemTakePower(this.dataset.i)">Add the Iconic Item power</button></div>`;
   }
   if (checks.length) h += `<ul class="mmr-delta mmr-item-checks">${checks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
@@ -732,7 +733,7 @@ function mmrStatBlockBody(p, opts) {
   if (ed && ch) {
     const lo = mmrLoadoutName(ch);
     h += `<div class="mmr-wide mmr-edit-note">${lo
-      ? 'Editing <b>' + esc(lo) + '</b> — what you change here belongs to this loadout, and the base sheet keeps its own values.'
+      ? 'Editing <b>' + esc(lo) + '</b> — what you change here belongs to this loadout, and the base sheet keeps its own values. Items are the exception: one you add goes on the base sheet, and an edit lands on the item wherever it lives.'
       : 'Editing the base sheet — what you change here is true of this ' + esc(lex('hero')) + ' in every loadout.'}</div>`;
   }
   if (opts.wide) {
@@ -874,7 +875,7 @@ function mmrNpcRulesBody(n) {
   const groups = mmrRowPowerGroups(n);
   const traits = mmrSplitList(n.traits), tags = mmrSplitList(n.tags);
   const limits = mmrSplitList(n.limitations), nItems = mmrSplitList(n.narrativeItems);
-  if (!groups.length && !traits.length && !tags.length && !n.items && !limits.length && !nItems.length) return '';
+  if (!groups.length && !traits.length && !tags.length && !n.items && !limits.length && !nItems.length && !String(n.origin || '').trim()) return '';
   mmrApplyRulesPref();
   const sec = (title, body) => body
     ? `<div class="label mb-1" style="margin-top:10px">${esc(title)}</div>${body}` : '';
@@ -1005,7 +1006,7 @@ function mmrSheetPrintBody(ch) {
   if ((p.vehicles || []).length && typeof mmrRide === 'function') {
     h += head('Vehicles & starships') + p.vehicles.map(v => {
       const r = mmrRide(v.kind, v.name);
-      const facts = r ? [mmrRideSpeed(v.kind, r), 'Health ' + r.health, r.size, r.passengers ? r.passengers + ' passengers' : '',
+      const facts = r ? [mmrRideSpeed(v.kind, r), 'Health ' + r.health, r.size, r.passengers ? r.passengers + (String(r.passengers) === '1' ? ' passenger' : ' passengers') : '',
         (r.powers || []).join(', '), (r.traits || []).join(', ')].filter(Boolean).join(' · ') : '';
       return entry(v.name, v.note || '', facts, '');
     }).join('');

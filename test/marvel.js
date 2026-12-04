@@ -1296,6 +1296,100 @@ function check(name, fn) {
       && /Downtime/.test(body) && /Plasma Cannons/.test(body) && printed && !Object.keys(row).some(k => row[k] === undefined);
     return ok || JSON.stringify({ row, body: body.length, printed });
   });
+  // ─── what the three reviewers found (2026-12-04) ───────────────────────────────
+  check('[shelf] saving a vehicle row in the Builder keeps its book link and invents no stats', () => {
+    const i = ev("S.npcs.map(function(n){return n.starship}).lastIndexOf('Milano')");
+    ev("openFullNPCBuilder(" + i + ");sysNpcSet('health',350);saveSysNPC()");
+    const row = JSON.parse(ev("JSON.stringify(S.npcs[" + i + "])"));
+    const tab = ev("_npcTab");
+    return (row.starship === 'Milano' && row.health === 350 && !('focus' in row) && !('karma' in row) && !('_defaulted' in row) && tab === 'other')
+      || JSON.stringify({ row, tab });
+  });
+  check('[shelf] the Helicarrier keeps both halves of its DR, and a starship\'s rank is the team\'s', () => {
+    const r = JSON.parse(ev("JSON.stringify(mmrRideRow('vehicle',mmrVehicle('Helicarrier')))"));
+    const s = JSON.parse(ev("JSON.stringify(mmrRideRow('starship',mmrStarship('Milano')))"));
+    return (r.healthDR === -4 && r.focusDR === -4 && !('rank' in s) && /Rank \d team/.test(s.notes)) || JSON.stringify({ r, s });
+  });
+  check('[shelf] Give on the Items shelf says what it did, and names the hero', () => {
+    ev("mmrPlayProfile('tony-stark');_npcTab='items';showTab('npcs');renderNPCs();_mmrShelfOpen['item:Tormod']=true;mmrShelfRepaint()");
+    const btn = [...idoc.querySelectorAll('#mmr-shelf-items button')].filter(b => /^Give/.test(b.textContent))[0];
+    const label = btn ? btn.textContent : '';
+    ev("mmrShelfGiveItem('Tormod')");
+    const msg = (idoc.getElementById('mmr-shelf-msg') || {}).textContent || '';
+    const again = [...idoc.querySelectorAll('#mmr-shelf-items button')].filter(b => /^Give/.test(b.textContent))[0];
+    return (/Iron Man|Tony/.test(label) && /Added Tormod/.test(msg) && again && /another/.test(again.textContent)) || JSON.stringify({ label, msg });
+  });
+  check('[shelf] search folds a phone\'s curly apostrophe, and the vehicles search reads tags and traits', () => {
+    ev("_mmrShelfQ.items='thor’s';_mmrShelfQ.vehicles='star drive';_npcTab='items';renderNPCs()");
+    const items = idoc.querySelectorAll('#mmr-shelf-items .npc-card').length;
+    ev("_npcTab='vehicles';renderNPCs()");
+    const rides = idoc.querySelectorAll('#mmr-shelf-vehicles .npc-card').length;
+    ev("_mmrShelfQ.items='';_mmrShelfQ.vehicles=''");
+    return (items > 0 && rides > 0) || JSON.stringify({ items, rides });
+  });
+  check('[items] two items by one name share one power line, and removing one keeps it', () => {
+    ev("mmrPlayProfile('tony-stark');mmrItemAdd('Tormod');mmrItemAdd('Tormod')");
+    const n = () => ev("S.char.sheet.powers.filter(function(x){return x.name==='Iconic Item: Tormod'}).length");
+    const a = n();
+    ev("mmrItemRemove(S.char.sheet.items.filter(function(x){return x.name==='Tormod'})[0].id)");
+    const b = n();
+    ev("mmrItemRemove(S.char.sheet.items.filter(function(x){return x.name==='Tormod'})[0].id)");
+    return (a === 1 && b === 1 && n() === 0) || JSON.stringify({ a, b, c: n() });
+  });
+  check('[items] renaming through another item\'s name does not take its power', () => {
+    ev("mmrPlayProfile('tony-stark');mmrItemAdd('Tormod');mmrItemAdd('')");
+    const id = ev("S.char.sheet.items[S.char.sheet.items.length-1].id");
+    ['', 'T', 'Tormod', 'Tormod R', 'Tormod Replica'].forEach(v => ev("mmrItemSet(" + JSON.stringify(id) + ",'name'," + JSON.stringify(v) + ")"));
+    const pw = ev("JSON.stringify(S.char.sheet.powers.filter(function(x){return /^Iconic Item/.test(x.name)}).map(function(x){return x.name}).sort())");
+    return pw === '["Iconic Item: Tormod","Iconic Item: Tormod Replica"]' || pw;
+  });
+  check('[items] a book power that names its item loosely still counts as its power', () => {
+    const yes = ev("[mmrItemHasPower({powers:[{name:'Iconic Item: Ball & Chain'}]},\"Absorbing Man's Ball & Chain\"),mmrItemHasPower({powers:[{name:'Iconic Item: The Bloodaxe'}]},'Bloodaxe (New)'),mmrItemHasPower({powers:[{name:\"Iconic Item: Captain America (Earth-9907)'s Shield\"}]},\"Captain America's Shield\")].join()");
+    const no = ev("mmrItemHasPower({powers:[{name:\"Iconic Item: Captain America's Shield\"}]},\"U.S.Agent's Shield\")");
+    return (yes === 'true,true,true' && no === false) || JSON.stringify({ yes, no });
+  });
+  check('[items] typing in one weapon box never wipes the others', () => {
+    ev("mmrPlayProfile('thor-thor-odinson');_sysEdit=true;showTab('hero');mmrItemSwitchWeapon(S.char.sheet.powers.filter(function(x){return /^Iconic Weapon/.test(x.name)})[0].name)");
+    const id = ev("S.char.sheet.items[0].id");
+    const type = (k, v) => { const el = idoc.getElementById('mmr-w-' + k + '-' + id); el.value = v; ev("mmrItemWeaponSet(" + JSON.stringify(id) + "," + JSON.stringify(k) + "," + JSON.stringify(v) + ")"); };
+    const w0 = ev("JSON.stringify(mmrWeaponParse(mmrItemWeaponLine(S.char.sheet.items[0])))");
+    type('melee', '+'); type('melee', '+2'); type('reach', ''); type('reach', 'Reach 2');
+    const w = JSON.parse(ev("JSON.stringify(mmrWeaponParse(mmrItemWeaponLine(S.char.sheet.items[0])))"));
+    ev("_sysEdit=false");
+    return (w.melee === '+2' && w.range === 'Unlimited' && w.reach === 'Reach 2' && w.agility === JSON.parse(w0).agility) || JSON.stringify({ w0, w });
+  });
+  check('[items] a duplicated suit loadout is its own suit', () => {
+    ev("mmrPlayProfile('tony-stark');mmrItemWearFromCatalog('Hulkbuster Armor');mmrLoadoutDuplicate(S.char.activeLoadout)");
+    const ids = ev("JSON.stringify(S.char.loadouts.map(function(l){return l.add.items[0].id}))");
+    const [a, b] = JSON.parse(ids);
+    ev("mmrItemSet(" + JSON.stringify(b) + ",'note','the copy')");
+    const notes = ev("JSON.stringify(S.char.loadouts.map(function(l){return l.add.items[0].note===  'the copy'}))");
+    return (a !== b && notes === '[false,true]') || JSON.stringify({ ids, notes });
+  });
+  check('[items] deleting a suit\'s loadout puts the suit back on the sheet', () => {
+    ev("mmrPlayProfile('tony-stark');mmrItemWearFromCatalog('Hulkbuster Armor');mmrLoadoutDelete(S.char.activeLoadout)");
+    return ev("JSON.stringify([S.char.loadouts.length,(S.char.sheet.items||[]).map(function(x){return x.name})])") === '[0,["Hulkbuster Armor"]]'
+      || ev("JSON.stringify([S.char.loadouts.length,(S.char.sheet.items||[]).map(function(x){return x.name})])");
+  });
+  check('[items] in a suit, Karma follows rank, Initiative follows Vigilance, and Sturdy is Health DR', () => {
+    ev("mmrPlayProfile('tony-stark');mmrItemWearFromCatalog('Hulkbuster Armor')");
+    const hb = ev("mmrEffective(S.char).karma===mmrProfile('iron-man-hulkbuster-armor').karma");
+    const rep = ev("mmrLegalityReport(mmrEffective(S.char)).some(function(x){return /^Karma/.test(x.text)})");
+    ev("mmrPlayProfile('tony-stark');mmrItemWearFromCatalog(\"Iron Man's Model Nil Armor\")");
+    const e = JSON.parse(ev("JSON.stringify((function(){var e=mmrEffective(S.char),b=S.char.sheet;return {k:e.karma,r:e.rank,bk:b.karma,br:b.rank,i:e.init,bi:b.init,v:e.abilities.vigilance.score,bv:b.abilities.vigilance.score}})())"));
+    return (hb && !rep && e.k === e.bk + (e.r - e.br) && e.i === e.bi + (e.v - e.bv)) || JSON.stringify({ hb, rep, e });
+  });
+  check('[items] a magic suit worn as a loadout brings Magic Item Reliance, not Tech', () => {
+    ev("mmrPlayProfile('thor-thor-odinson');mmrItemWearFromCatalog(\"Doctor Doom's Armor\")");
+    return ev("JSON.stringify(mmrActiveLoadout(S.char).add.traits)") === '["Magic Item Reliance"]' || ev("JSON.stringify(mmrActiveLoadout(S.char).add.traits)");
+  });
+  check('[items] a book note about one character stays with that character', () => {
+    ev("mmrPlayProfile('tony-stark');mmrItemAdd(\"Magneto's Helmet\")");
+    const tony = ev("S.char.sheet.items.filter(function(x){return x.name===\"Magneto's Helmet\"})[0].note");
+    ev("mmrPlayProfile('magneto');mmrItemAdd(\"Magneto's Helmet\")");
+    const mag = ev("(S.char&&S.char.sheet&&S.char.sheet.items||[]).filter(function(x){return x.name===\"Magneto's Helmet\"}).map(function(x){return x.note})[0]||''");
+    return (!/Core Rulebook's Magneto/.test(tony) && /Core Rulebook's Magneto/.test(mag)) || JSON.stringify({ tony, mag });
+  });
   check('[items] nothing in M8 threw', () => !errs.length || JSON.stringify(errs));
 
   console.log('\nPASS ' + ok.length);

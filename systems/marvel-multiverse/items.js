@@ -15,7 +15,6 @@
 //   - the drawing is in sheet.js, beside the rest of the sheet.
 
 // ─── restrictions: five kinds (Avengers p. 104) ──────────────────────────────
-const MMR_RESTRICTION_KINDS = ['Access', 'Challenging', 'Obvious', 'Unattached', 'Use'];
 const MMR_OBVIOUS = ['Awkward', 'Flashy', 'Large', 'Loud', 'Menacing'];
 const MMR_UNATTACHED = ['Carried', 'Driven', 'Worn'];
 // What the add box offers. A restriction is free text, as the books print them, so these
@@ -37,6 +36,17 @@ function mmrRestrictionKind(name) {
   if (/^use:/.test(l)) return 'Use';
   if (/^(requires|access)\b|^can only be used by|\bonly usable by\b|\busable only by\b|characters only$|-only$/.test(l)) return 'Access';
   return 'Use';
+}
+// Whether the kind above was read off the words or is the fallback guess. The books print
+// plenty of Use restrictions without a "Use:" prefix ("Does no actual damage"), so a guess
+// is only worth a word when it is not one of those.
+function mmrRestrictionGuessed(name) {
+  const l = String(name || '').trim().toLowerCase();
+  if (!l || /^use:/.test(l)) return false;
+  if (MMR_RESTRICTION_SUGGEST.some(x => x.toLowerCase() === l)) return false;
+  if (mmrRestrictionKind(name) !== 'Use') return false;
+  const known = typeof MMR_ITEMS !== 'undefined' && Object.keys(MMR_ITEMS).some(k => (MMR_ITEMS[k].restrictions || []).some(r => String(r).toLowerCase() === l));
+  return !known;
 }
 
 // ─── the arithmetic ──────────────────────────────────────────────────────────
@@ -151,7 +161,15 @@ function mmrCatalogItem(name) {
 function mmrItemId() { return (typeof uid === 'function') ? uid('it') : ('it_' + Math.random().toString(36).slice(2)); }
 // A copy a sheet can own: no `undefined` anywhere (Firebase), the printed value kept as the
 // book's number, and where it came from kept as provenance.
-function mmrItemCopy(src) {
+// `owner` is the sheet it goes to. The book's `note` is about one character ("With the Core
+// Rulebook's Magneto, swap…"), so it only comes along when that is who gets the item.
+function mmrItemNoteFits(note, owner) {
+  const who = String(owner ? ((typeof sysCharName === 'function' ? sysCharName(owner) : '') || owner.name || '') : '').toLowerCase();
+  const words = who.split(/[^a-z0-9-]+/).filter(w => w.length > 2 && !/^(the|man|woman|girl|boy)$/.test(w));
+  const n = String(note || '').toLowerCase();
+  return words.some(w => new RegExp('\\b' + w.replace(/[-]/g, '\\-') + '\\b').test(n));
+}
+function mmrItemCopy(src, owner) {
   const it = {
     id: mmrItemId(), name: String(src.name || 'New item'), kind: src.kind === 'Battle Suit' ? 'Battle Suit' : 'Iconic Item',
     origin: String(src.origin || ''), powers: (src.powers || []).slice(), restrictions: (src.restrictions || []).slice(),
@@ -159,7 +177,7 @@ function mmrItemCopy(src) {
   };
   if (src.tags && src.tags.length) it.tags = src.tags.slice();
   if (src.traits && src.traits.length) it.traits = src.traits.slice();
-  const note = [src.about, src.note].filter(Boolean).join(' ');
+  const note = [src.about, mmrItemNoteFits(src.note, owner) ? src.note : ''].filter(Boolean).join(' ');
   if (note) it.note = note;
   if (src.book) { it.book = src.book; it.page = src.page || 0; }
   return it;
@@ -186,12 +204,8 @@ function mmrIconicWeaponMatch(powerName) {
   if (!m) return null;
   const said = m[1].replace(/\s*[([.].*$/, '').trim().toLowerCase();
   if (MMR_WEAPON_ALIAS[said]) return mmrCatalogItem(MMR_WEAPON_ALIAS[said]);
-  const exact = mmrCatalogItem(said);
-  if (exact) return exact;
-  const C = mmrItemCatalog();
   // "Daredevil's Billy Club", "Captain America's shield": the catalogue's own name, any case.
-  const k = Object.keys(C).filter(n => !C[n].sameAs && n.toLowerCase() === said)[0];
-  return k ? mmrCatalogItem(k) : null;
+  return mmrCatalogItem(said);
 }
 
 // ─── origin and reliance: what owning brings ─────────────────────────────────
@@ -231,6 +245,9 @@ function mmrItemChecks(it, sheet) {
   rs.forEach(r => { const k = mmrRestrictionKind(r); byKind[k] = (byKind[k] || 0) + 1; });
   Object.keys(byKind).filter(k => k !== 'Obvious' && byKind[k] > 1).forEach(k => say(byKind[k] + ' ' + k + ' restrictions: only Obvious may be taken more than once.'));
   if (it.kind === 'Battle Suit' && !rs.some(r => /^worn$/i.test(r))) say('Every battle suit carries the Worn restriction.');
+  rs.filter(mmrRestrictionGuessed).forEach(r => say('"' + r + '" is not a restriction the books name; it is counted as a Use restriction.'));
+  if (String(it.value === undefined || it.value === null ? '' : it.value).trim() && mmrItemPrinted(it) === null) say('The printed Power Value "' + it.value + '" has no number in it, so the sheet shows the worked-out one.');
+  if (!String(it.name || '').trim()) say('It has no name.');
   if (!sheet) return out;
   if (it.lost) return out;
   if ((it.held || 'owned') === 'owned') {
@@ -242,8 +259,7 @@ function mmrItemChecks(it, sheet) {
     if (it.kind === 'Battle Suit') {
       if (!/battle suit/i.test(String(sheet.origin || ''))) say('Owning a battle suit takes the High Tech: Battle Suit origin, which brings one suit without a power pick.');
     } else {
-      const want = 'iconic item: ' + String(it.name || '').toLowerCase();
-      if (!(sheet.powers || []).some(x => String((x && x.name) || x).toLowerCase() === want)) say('An owner takes the Iconic Item power for it ("Iconic Item: ' + it.name + '").');
+      if (!mmrItemHasPower(sheet, it.name)) say('An owner takes the Iconic Item power for it ("Iconic Item: ' + it.name + '").');
       const c = mmrItemOwnerCost(it, sheet);
       const r = Number(sheet.rank) || 0;
       // Only the hard line: the book's own pregens rarely add up to Rank × 4 exactly (traded
@@ -321,25 +337,65 @@ function mmrItemTouch(repaint) {
 }
 // The Iconic Item power that owning an item takes, kept in step with the item's name.
 function mmrItemPowerLine(name) { return 'Iconic Item: ' + String(name || '').trim(); }
-function mmrItemSyncPower(ch, oldName, newName) {
+// A power line names an item loosely in three of the books' own profiles: "Iconic Item: Ball
+// & Chain" for Absorbing Man's Ball & Chain, "The Bloodaxe" for Bloodaxe (New), "Captain America
+// (Earth-9907)'s Shield". Brackets and a leading "the" never count, and one side may drop the
+// owner's name. Only one side: "Captain America's Shield" is not "U.S.Agent's Shield".
+function mmrItemNameKey(n) {
+  let s = String(n || '').toLowerCase().replace(/[\u2018\u2019]/g, "'").replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  return s.replace(/^the /, '');
+}
+function mmrItemNamesMatch(a, b) {
+  const x = mmrItemNameKey(a), y = mmrItemNameKey(b);
+  if (!x || !y) return false;
+  const bare = s => s.replace(/^.*?'s? /, '');
+  return x === y || x === bare(y) || bare(x) === y;
+}
+function mmrItemPowerFor(base, name) {
+  return (base.powers || []).filter(x => {
+    const m = /^Iconic Item:\s*(.*)$/i.exec(String((x && x.name) || x));
+    return m && !/Power Value/i.test(m[1]) && mmrItemNamesMatch(m[1], name);
+  })[0] || null;
+}
+function mmrItemHasPower(base, name) { return !!mmrItemPowerFor(base, name); }
+// Every item on the sheet, base and loadouts, that takes the Iconic Item power.
+function mmrItemTakers(ch) {
+  const base = mmrOwnSheet(ch);
+  const all = ((base && base.items) || []).slice();
+  mmrLoadouts(ch).forEach(l => (((l.add && l.add.items) || [])).forEach(it => all.push(it)));
+  return all.filter(it => it && (it.held || 'owned') === 'owned' && it.kind !== 'Battle Suit');
+}
+// An item lets go of its power line only when no other item still answers to that name:
+// two Tormods share one line, and removing one keeps it.
+function mmrItemReleasePower(ch, name, self) {
+  const base = mmrOwnSheet(ch);
+  if (!base || !String(name || '').trim()) return;
+  if (mmrItemTakers(ch).some(it => it !== self && mmrItemNamesMatch(it.name, name))) return;
+  const line = mmrItemPowerFor(base, name);
+  if (line) base.powers.splice(base.powers.indexOf(line), 1);
+}
+// A rename, keystroke by keystroke. The line moves with the item (keeping its power set)
+// unless another item still needs the old name, or the new name already has a line.
+const _mmrItemLastName = {};
+function mmrItemSyncPower(ch, it, oldName, newName) {
   const base = mmrOwnSheet(ch);
   if (!base) return;
-  const was = mmrItemPowerLine(oldName).toLowerCase();
-  (base.powers || []).forEach(x => { if (x && String(x.name).toLowerCase() === was) x.name = mmrItemPowerLine(newName); });
-}
-function mmrItemHasPower(base, name) {
-  const want = mmrItemPowerLine(name).toLowerCase();
-  return (base.powers || []).some(x => String((x && x.name) || x).toLowerCase() === want);
+  // An emptied box keeps the line under the last real name, so the next letter finds it.
+  if (!String(oldName || '').trim() && _mmrItemLastName[it.id]) oldName = _mmrItemLastName[it.id];
+  if (!String(newName || '').trim()) { _mmrItemLastName[it.id] = oldName; return; }
+  delete _mmrItemLastName[it.id];
+  const shared = mmrItemTakers(ch).some(x => x !== it && mmrItemNamesMatch(x.name, oldName));
+  const old = shared ? null : mmrItemPowerFor(base, oldName);
+  const there = mmrItemPowerFor(base, newName);
+  if (old && there && old !== there) base.powers.splice(base.powers.indexOf(old), 1);
+  else if (old && !there) old.name = mmrItemPowerLine(newName);
+  else if (!there) mmrItemAddPower(base, newName);
 }
 function mmrItemAddPower(base, name) {
-  if (mmrItemHasPower(base, name)) return;
+  if (!String(name || '').trim() || mmrItemHasPower(base, name)) return;
   const r = (typeof mmrPowerRule === 'function') ? mmrPowerRule('Iconic Item') : null;
   base.powers = base.powers || [];
   base.powers.push({ set: (r && r.rule && r.rule.set) ? mmrSetLabel(r.rule.set) : 'Standard', name: mmrItemPowerLine(name) });
-}
-function mmrItemDropPower(base, name) {
-  const want = mmrItemPowerLine(name).toLowerCase();
-  base.powers = (base.powers || []).filter(x => String((x && x.name) || x).toLowerCase() !== want);
 }
 
 // Add a book item by name, or a blank one. An owned iconic item brings its Iconic Item power
@@ -352,7 +408,7 @@ function mmrItemAdd(name) {
   let it;
   if (n) {
     const src = mmrCatalogItem(n);
-    it = src ? mmrItemCopy(src) : Object.assign(mmrBlankItem(), { name: n });
+    it = src ? mmrItemCopy(src, ch) : Object.assign(mmrBlankItem(), { name: n });
   } else it = mmrBlankItem();
   base.items = base.items || [];
   base.items.push(it);
@@ -369,7 +425,15 @@ function mmrItemRemove(id) {
   if (!f) return;
   if (!confirm('Remove "' + (f.it.name || 'this item') + '" from this sheet?')) return;
   f.list.splice(f.list.indexOf(f.it), 1);
-  if (!f.lo) mmrItemDropPower(mmrOwnSheet(ch), f.it.name);
+  if ((f.it.held || 'owned') === 'owned' && f.it.kind !== 'Battle Suit') mmrItemReleasePower(ch, f.it.name, f.it);
+  // A suit worn as a loadout was the loadout's reason to exist: offer to take it too.
+  if (f.lo && f.it.kind === 'Battle Suit' && !(f.lo.add.items || []).length
+      && confirm('Delete the loadout "' + (f.lo.name || 'Unnamed') + '" as well? Without the suit it still sets your rank and numbers.')) {
+    const before = mmrEffective(ch);
+    ch.loadouts = mmrLoadouts(ch).filter(l => l !== f.lo);
+    if (ch.activeLoadout === f.lo.id) ch.activeLoadout = 'base';
+    mmrCarryPools(ch, before, mmrEffective(ch));
+  }
   mmrItemTouch(true);
 }
 // A text field: writes, saves, and draws nothing, so the caret stays where it is.
@@ -379,8 +443,9 @@ function mmrItemSet(id, field, value) {
   if (!f) return;
   const v = String(value === undefined || value === null ? '' : value);
   if (field === 'name') {
-    if (!f.lo) mmrItemSyncPower(ch, f.it.name, v);
+    const was = f.it.name;
     f.it.name = v;
+    if ((f.it.held || 'owned') === 'owned' && f.it.kind !== 'Battle Suit') mmrItemSyncPower(ch, f.it, was, v);
   } else if (['origin', 'value', 'note'].indexOf(field) >= 0) {
     f.it[field] = v;
   } else return;
@@ -392,11 +457,11 @@ function mmrItemSetKind(id, kind) {
   const ch = S && S.char;
   const f = mmrItemFind(ch, id);
   if (!f) return;
+  const was = f.it.kind;
   f.it.kind = kind === 'Battle Suit' ? 'Battle Suit' : 'Iconic Item';
-  const base = mmrOwnSheet(ch);
-  if (!f.lo) {
-    if (f.it.kind === 'Battle Suit') mmrItemDropPower(base, f.it.name);
-    else if ((f.it.held || 'owned') === 'owned') mmrItemAddPower(base, f.it.name);
+  if (was !== f.it.kind && (f.it.held || 'owned') === 'owned') {
+    if (f.it.kind === 'Battle Suit') mmrItemReleasePower(ch, f.it.name, f.it);
+    else mmrItemAddPower(mmrOwnSheet(ch), f.it.name);
   }
   mmrItemTouch(true);
 }
@@ -404,10 +469,10 @@ function mmrItemSetHeld(id, held) {
   const ch = S && S.char;
   const f = mmrItemFind(ch, id);
   if (!f) return;
+  const was = f.it.held || 'owned';
   f.it.held = held === 'borrowed' ? 'borrowed' : 'owned';
-  const base = mmrOwnSheet(ch);
-  if (!f.lo && f.it.kind !== 'Battle Suit') {
-    if (f.it.held === 'owned') mmrItemAddPower(base, f.it.name); else mmrItemDropPower(base, f.it.name);
+  if (was !== f.it.held && f.it.kind !== 'Battle Suit') {
+    if (f.it.held === 'owned') mmrItemAddPower(mmrOwnSheet(ch), f.it.name); else mmrItemReleasePower(ch, f.it.name, f.it);
   }
   mmrItemTouch(true);
 }
@@ -445,13 +510,25 @@ function mmrItemListRemove(id, list, value) {
 }
 // The Weapon line as four fields. Its pick count does not move (a Weapon is one pick however
 // it reads), so a keystroke here writes and draws nothing.
+// The four boxes are read together, as they stand: parsing the half-typed line back ("+",
+// "Reach 2" read as a range) is how one box used to wipe the others.
 function mmrItemWeaponSet(id, key, value) {
   const f = mmrItemFind(S && S.char, id);
   if (!f) return;
   const line = mmrItemWeaponLine(f.it);
-  const w = mmrWeaponParse(line) || { reach: 'Reach', range: '', melee: '+1', agility: '' };
   if (['reach', 'range', 'melee', 'agility'].indexOf(key) < 0) return;
+  const w = mmrWeaponParse(line) || { reach: 'Reach', range: '', melee: '+1', agility: '' };
+  ['reach', 'range', 'melee', 'agility'].forEach(k => {
+    const el = typeof document !== 'undefined' && document.getElementById('mmr-w-' + k + '-' + id);
+    if (el) w[k] = String(el.value).trim();
+  });
   w[key] = String(value === undefined || value === null ? '' : value).trim();
+  // A melee reach is always a Reach, a range never is: say so, so it reads back the same.
+  if (w.reach && !/^reach\b/i.test(w.reach)) w.reach = 'Reach ' + w.reach.replace(/^\+?/, '+');
+  if (/^reach\b/i.test(w.range)) w.range = '';
+  const keep = v => /\d/.test(v);
+  if (w.melee && !keep(w.melee)) w.melee = (mmrWeaponParse(line) || {}).melee || '';
+  if (w.agility && !keep(w.agility)) w.agility = (mmrWeaponParse(line) || {}).agility || '';
   const next = mmrWeaponText(w);
   const i = f.it.powers.indexOf(line);
   if (i >= 0) f.it.powers[i] = next; else f.it.powers.push(next);
@@ -473,7 +550,7 @@ function mmrItemUseComputed(id) {
 function mmrItemTakePower(id) {
   const ch = S && S.char;
   const f = mmrItemFind(ch, id);
-  if (!f) return;
+  if (!f || !String(f.it.name || '').trim()) return;
   mmrItemAddPower(mmrOwnSheet(ch), f.it.name);
   mmrItemTouch(true);
 }
@@ -487,7 +564,7 @@ function mmrItemSwitchWeapon(powerName) {
   if (!base || !src) return;
   const at = (base.powers || []).filter(x => x && x.name === powerName)[0];
   base.powers = (base.powers || []).filter(x => !(x && x.name === powerName));
-  const it = mmrItemCopy(src);
+  const it = mmrItemCopy(src, ch);
   it.held = 'owned';
   base.items = base.items || [];
   if (!base.items.some(x => String(x.name).toLowerCase() === it.name.toLowerCase())) base.items.push(it);
@@ -516,7 +593,9 @@ function mmrItemToLoadout(id) {
   const src = mmrCatalogItem(it.name);
   const w = src && src.wearer;
   if (w && ch.profile && w.profile === ch.profile) mmrSuitSet(base, lo, w);
-  if (!(base.traits || []).some(t => /^tech reliance$/i.test(t))) lo.add.traits.push('Tech Reliance');
+  // The reliance its origin brings: Magic Item Reliance for Doom's armour, Tech for Tony's.
+  const rel = (it.held || 'owned') === 'owned' ? (mmrItemReliance(it.origin) || (it.origin ? '' : 'Tech Reliance')) : '';
+  if (rel && !(base.traits || []).some(t => String(t).toLowerCase() === rel.toLowerCase())) lo.add.traits.push(rel);
   ch.loadouts = ch.loadouts || [];
   ch.loadouts.push(lo);
   const before = mmrEffective(ch);
@@ -541,7 +620,7 @@ function mmrSuitSet(base, lo, w) {
       if (a && b && (a.score !== b.score || a.def !== b.def || a.check !== b.check)) lo.set.abilities[k] = { score: b.score, def: b.def, check: b.check };
     });
     Object.keys(asP.damage || {}).forEach(k => { lo.set.damage[k] = { mult: asP.damage[k].mult, ability: asP.damage[k].ability }; });
-    ['health', 'healthDR', 'focus', 'focusDR', 'init', 'initEdge'].forEach(f => { if (asP[f] !== base[f]) lo.set[f] = asP[f]; });
+    ['health', 'healthDR', 'focus', 'focusDR', 'init', 'initEdge', 'karma'].forEach(f => { if (asP[f] !== undefined && asP[f] !== base[f]) lo.set[f] = asP[f]; });
     if (JSON.stringify(asP.speeds || {}) !== JSON.stringify(base.speeds || {})) lo.set.speeds = JSON.parse(JSON.stringify(asP.speeds || {}));
     (asP.traits || []).forEach(t => { if (!(base.traits || []).some(x => x.toLowerCase() === t.toLowerCase())) lo.add.traits.push(t); });
     lo.note += ' — numbers from ' + asP.name + ' (' + mmrBook(asP).short + ' p. ' + asP.page + ')';
@@ -571,6 +650,13 @@ function mmrSuitSet(base, lo, w) {
   const br = (base.traits || []).concat(w.traits || []).some(t => /^battle ready$/i.test(t));
   lo.set.health = Math.max(10, score.resilience * 30);
   lo.set.focus = Math.max(10, score.vigilance * 30) + (br ? 30 : 0);
+  // Initiative is Vigilance; Karma is rank (the Heroic tag) and moves with it; Sturdy N is
+  // Health Damage Reduction −N (Core p. 79), so the suit's extra Sturdy tiers come off it.
+  const bv = (base.abilities || {}).vigilance;
+  if (bv && score.vigilance !== bv.score) lo.set.init = (Number(base.init) || 0) + (score.vigilance - bv.score);
+  if (dRank && base.karma !== undefined) lo.set.karma = Math.max(0, (Number(base.karma) || 0) + dRank);
+  const sturdy = gain('sturdy');
+  if (sturdy) lo.set.healthDR = (Number(base.healthDR) || 0) - sturdy;
   (w.traits || []).forEach(t => { if (!(base.traits || []).some(x => x.toLowerCase() === t.toLowerCase())) lo.add.traits.push(t); });
   lo.note += ' — speeds unchanged: set them while wearing it';
 }
@@ -580,7 +666,7 @@ function mmrItemWearFromCatalog(name) {
   const base = mmrOwnSheet(ch);
   const src = mmrCatalogItem(name);
   if (!base || !src) return;
-  const it = mmrItemCopy(src);
+  const it = mmrItemCopy(src, ch);
   base.items = base.items || [];
   base.items.push(it);
   mmrItemToLoadout(it.id);

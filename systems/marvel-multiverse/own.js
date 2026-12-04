@@ -393,6 +393,8 @@ function mmrLoadoutDuplicate(id) {
   if (!src) return;
   const copy = JSON.parse(JSON.stringify(src));
   copy.id = mmrBlankLoadout('').id;
+  // Its items are new items: sharing ids sent every edit on the copy's suit to the original.
+  ((copy.add && copy.add.items) || []).forEach(it => { if (it) it.id = mmrItemId(); });
   copy.name = src.name + ' copy';
   ch.loadouts.push(copy);
   save();
@@ -419,9 +421,18 @@ function mmrLoadoutDelete(id) {
   const ch = S && S.char;
   const lo = mmrLoadouts(ch).filter(l => l.id === id)[0];
   if (!lo) return;
-  if (!confirm('Delete the loadout "' + (lo.name || 'Unnamed') + '"?\n\nWhat it changes goes with it. The base sheet is untouched.')) return;
+  // A suit worn as a loadout goes back on the base sheet rather than out of the game, unless
+  // the sheet or another loadout already has one by that name (a duplicated loadout).
+  const items = ((lo.add && lo.add.items) || []).filter(Boolean);
+  const base = mmrOwnSheet(ch);
+  const others = mmrLoadouts(ch).filter(l => l.id !== id);
+  const held = ((base && base.items) || []).concat(...others.map(l => (l.add && l.add.items) || []));
+  const back = items.filter(it => !held.some(x => x && String(x.name).toLowerCase() === String(it.name).toLowerCase()));
+  if (!confirm('Delete the loadout "' + (lo.name || 'Unnamed') + '"?\n\nWhat it changes goes with it. The base sheet is untouched'
+    + (back.length ? ', and ' + back.map(it => it.name).join(', ') + (back.length === 1 ? ' goes' : ' go') + ' back on it as an item.' : '.'))) return;
   const before = mmrEffective(ch);
-  ch.loadouts = mmrLoadouts(ch).filter(l => l.id !== id);
+  if (back.length && base) { base.items = base.items || []; back.forEach(it => base.items.push(it)); }
+  ch.loadouts = others;
   if (ch.activeLoadout === id) ch.activeLoadout = 'base';
   mmrCarryPools(ch, before, mmrEffective(ch));
   save();

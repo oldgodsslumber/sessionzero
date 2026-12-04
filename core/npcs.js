@@ -317,14 +317,22 @@ function sysNpcFields() {
 
 function sysNpcDefaults(existing) {
   const fields = sysNpcFields() || [];
-  const d = { type: (existing && existing.type) || npcTab() };
+  // Start from the whole row, not just the form's fields: a pack may keep keys
+  // the form never shows (a vehicle's book name, an Official's profile id), and
+  // a save from here must not strip them.
+  const d = existing ? JSON.parse(JSON.stringify(existing)) : {};
+  d.type = (existing && existing.type) || npcTab();
+  const filled = [];
   fields.forEach(function (f) {
     const had = existing ? existing[f.key] : undefined;
-    d[f.key] = (had === undefined || had === null)
-      ? (typeof f.def === 'function' ? f.def() : (f.def === undefined ? '' : f.def))
-      : had;
+    if (had === undefined || had === null) {
+      d[f.key] = typeof f.def === 'function' ? f.def() : (f.def === undefined ? '' : f.def);
+      if (existing) filled.push(f.key);
+    } else d[f.key] = had;
   });
-  if (existing && existing.id) d.id = existing.id;
+  // Defaults shown on an existing row that lacked the key are remembered, so a
+  // save that never touched them does not invent stats (Focus on a starship).
+  if (filled.length) d._defaulted = filled.map(function (k) { return [k, d[k]]; });
   return d;
 }
 
@@ -432,9 +440,15 @@ function saveSysNPC() {
     if (!f.derive) return;
     try { d[f.key] = f.derive(d, S); } catch (e) {}
   });
+  (d._defaulted || []).forEach(function (p) {
+    if (d[p[0]] === p[1] || d[p[0]] === '') delete d[p[0]];
+  });
+  delete d._defaulted;
   d.desc = d.desc || '';
   ensureId(d);
   if (_npcEdit !== null) S.npcs[_npcEdit] = d; else S.npcs.push(d);
+  // Land on the tab the character now lives under, not the one it left.
+  if (d.type && npcKinds().some(function (k) { return k.id === d.type; })) _npcTab = d.type;
   save();
   closeFullNPCBuilder();
 }

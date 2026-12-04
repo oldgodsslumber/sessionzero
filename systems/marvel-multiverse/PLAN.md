@@ -445,12 +445,51 @@ base sheet into a new loadout; for Tony, where the book prints him in the suit, 
 takes those numbers (Hulkbuster and Mysterium match the printed profiles exactly; the
 Standard Armor is the Core Iron Man), otherwise it derives them (Defense and Check move
 with the score, damage multipliers with rank plus the suit's Mighty/Accuracy, Health and
-Focus by formula, speeds left to the player).
+Focus by formula, Initiative with Vigilance, Karma with rank, the suit's extra Sturdy off
+Health DR, speeds left to the player). Karma comes from the printed profile too, so a
+Tony suit no longer trips the Karma check.
 
 **Not done, deliberately:** the lost toggle drops the item's grants and the report names the
 prerequisites that then fail, but the origin is reported, not rewritten. The NPC form keeps
 its free-text Items box; the Items shelf's *Copy as text* fills it. The owner cost counts
-the sheet's own powers only, not another item's.
+the sheet's own powers only, not another item's. Three things the plan above promised were
+left out: the Weapon line has no blunt/sharp/element field (the books' Weapon lines don't
+print one, the item's tags do), there is no intelligent-item toggle (it is a Use
+restriction the suggestions offer), and restrictions are free text with the kind read off
+the words rather than a picker grouped by kind (a word the books don't use is reported as
+counted as Use). Items added while a loadout is being edited go on the base sheet; the
+loadout note says so.
+
+**Review pass (2026-12-04).** Two player-style reviewers and a logic reviewer found, and
+this pass fixed:
+- **Loadout ids.** A duplicated suit loadout shared item ids with the original, so edits
+  landed on the original's suit.
+- **Weapon boxes.** Typing in one weapon box wiped the others; the four boxes are now read
+  together.
+- **Iconic Item power lines.** They are now kept per name across the base sheet and the
+  loadouts. Two items by one name share a line, removing one keeps it, renaming through
+  another item's name no longer takes its line, and an emptied name box keeps its line.
+- **Loose book names.** Three book profiles' power lines name their item loosely (Absorbing
+  Man, American Dream, Executioner) and now match. Whiplash still prints no Iconic Item line
+  at all, so the check says so.
+- **Suit loadouts.** Deleting a suit's loadout puts the suit back on the sheet. The suit's
+  reliance follows its origin (Doom's armour brings Magic Item Reliance). Removing a worn
+  suit offers to delete its empty loadout.
+- **The core Builder.** It dropped every key it didn't show (`vehicle`, `starship`,
+  `profile`) and added default Focus and Karma to rows that had none. It now keeps the row
+  and lands on the saved character's tab.
+- **Items shelf.** Its actions gave no feedback. Give now names the hero, says "Give
+  another" once the hero has one, and shows a message.
+- **Smaller fixes:**
+  - The Helicarrier's "-4/-4" DR became 0; it is now split into Health and Focus.
+  - Search now folds a phone's curly apostrophe, and the Vehicles search reads kinds, books,
+    powers, traits and tags.
+  - A book note about one character ("With the Core Rulebook's Magneto…") is copied only to
+    that character.
+  - A starship row's Traits and Tags fields are what its card shows.
+  - A starship's team rank is a note, not the row's Rank.
+  - Traits taken more times than `maxTimes` allows are flagged.
+  - "Use N" isn't offered on a book's own item, whose box may omit powers.
 
 ### Vehicles and starships on the shelf (2026-12-04)
 
