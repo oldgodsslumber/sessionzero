@@ -47,6 +47,9 @@ registerSystem({
     panelHint: 'The official characters, and the ones at your table.',
     kinds: () => [
       { id: 'official', label: 'Official', render: mmrOfficialPanelHTML },
+      // The books' items, vehicles and starships: shelves beside the characters (shelf.js).
+      { id: 'items', label: 'Items', render: mmrItemShelfHTML },
+      { id: 'vehicles', label: 'Vehicles', render: mmrVehicleShelfHTML },
       { id: 'hero', label: 'Heroes', one: 'Hero' },
       { id: 'villain', label: 'Villains', one: 'Villain' },
       { id: 'other', label: 'Others', one: 'Other' },
@@ -55,7 +58,8 @@ registerSystem({
     fromHero: (ch) => mmrHeroRow(ch),
     // A row lists power and tag NAMES, because flat text is what syncs. This puts the
     // rules under them, looked up from the names the row itself carries.
-    bodyExtra: (n) => mmrNpcRulesHTML(n),
+    // A vehicle or starship added from its shelf names the book's row, and shows its block.
+    bodyExtra: (n) => mmrNpcRulesHTML(n) + mmrRideRulesHTML(n),
     readout: (n) => (n ? [
       n.rank ? 'Rank ' + n.rank : '',
       n.health ? 'Health ' + n.health : '',
@@ -84,6 +88,9 @@ registerSystem({
       { key: 'damage', label: 'Damage', rows: 2, long: true, group: 'Abilities' },
       { key: 'traits', label: 'Traits', rows: 2, long: true, group: 'Labels' },
       { key: 'tags', label: 'Tags', rows: 2, long: true, group: 'Labels' },
+      // A starship's headquarters-style traits and tags (Secret Wars); empty on everyone else.
+      { key: 'hqTraits', label: 'Starship traits', rows: 2, long: true, group: 'Labels' },
+      { key: 'hqTags', label: 'Starship tags', rows: 2, long: true, group: 'Labels' },
       { key: 'powers', label: 'Powers', rows: 4, long: true, group: 'Powers' },
       { key: 'items', label: 'Iconic items & battle suits', rows: 3, long: true, group: 'Powers' },
       { key: 'limitations', label: 'Narrative limitations', rows: 2, long: true, group: 'Powers' },

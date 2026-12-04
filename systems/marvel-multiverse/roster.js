@@ -46,7 +46,10 @@ function mmrPowerText(p) {
 // An iconic item or battle suit as one line of a roster row, one line per item:
 // "Captain America's Shield (Iconic Item, Power Value 1): Reduced Focus, Shield 1, ...; Restrictions: Carried, Flashy".
 function mmrItemText(p) {
-  return (p.items || []).map(it => it.name + ' (' + it.kind + ', Power Value ' + it.value + '): ' + (it.powers || []).join(', ')
+  // Borrowed and lost only ever appear on a player's own copy (items.js); the book's rows
+  // carry neither, so a table's copy of a book character reads exactly as it always has.
+  return (p.items || []).map(it => it.name + ' (' + it.kind + ', Power Value ' + it.value
+    + (it.held === 'borrowed' ? ', borrowed' : '') + (it.lost ? ', LOST' : '') + '): ' + (it.powers || []).join(', ')
     + ((it.restrictions || []).length ? '; Restrictions: ' + it.restrictions.join(', ') : '')
     + ((it.traits || []).length ? '; Traits: ' + it.traits.join(', ') : '')
     + ((it.tags || []).length ? '; Tags: ' + it.tags.join(', ') : '')

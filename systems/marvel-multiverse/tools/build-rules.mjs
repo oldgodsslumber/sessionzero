@@ -266,6 +266,35 @@ function supplement(old, text, s, name) {
   if (at < 0 || from < 0) { problems.push('supplement does not fit: ' + name); return text; }
   return [...paras.slice(0, at + 1), ...add.slice(from), ...paras.slice(at + 1)].join('\n\n');
 }
+// The rank and prerequisites a book prints win too (the rules pass, 2026-12-04). The
+// Bullpen's disagreed with the printed Prerequisites line on 180 of the core's powers —
+// Sturdy 4 is Rank 6 in the book and 4 in the Bullpen, Mind Reading needs Telepathic Link,
+// every Sorcerous spell needs the Sorcerous tag — and the X-Men book's rank-1 Translation
+// powers were Rank 2. A prerequisite can be a power, "X or Y", a tag ("Sorcerous") or an
+// origin ("Weird Science: Power Cosmic origin"); they are kept as printed and own.js
+// mmrLegalityReport tells them apart.
+const prereqChanges = [];
+function printedPrereqs(row, text, name, key) {
+  let rank = 1;
+  const pre = [];
+  String(text).replace(/\s+/g, ' ').trim().replace(/\.$/, '').split(/,\s*/).forEach(t => {
+    if (!t || /^none$/i.test(t)) return;
+    const m = /^Rank\s*(\d)$/i.exec(t);
+    if (m) rank = +m[1]; else pre.push(t);
+  });
+  // The core misprints one: Swipe Power needs "Copy Powers", and the power is Copy Power.
+  pre.forEach((t, i) => {
+    if (!BP.powersData[t] && /s$/.test(t) && BP.powersData[t.slice(0, -1)]) {
+      prereqChanges.push(key + ' ' + name + ': the book prints "' + t + '", read as ' + t.slice(0, -1));
+      pre[i] = t.slice(0, -1);
+    }
+  });
+  const was = (row.prereqs || []).join(' + ') + ' R' + (row.rank || 1);
+  if (rank > 1) row.rank = rank; else delete row.rank;
+  if (pre.length) row.prereqs = pre; else delete row.prereqs;
+  const now = (row.prereqs || []).join(' + ') + ' R' + (row.rank || 1);
+  if (was !== now) prereqChanges.push(key + ' ' + name + ': ' + was + ' -> ' + now);
+}
 function layOn(parsed, key, supplements) {
   const n = { printed: 0, reprinted: 0, updated: 0 };
   parsed.forEach(e => {
@@ -288,6 +317,7 @@ function layOn(parsed, key, supplements) {
       if (v && !/^(none|n\/a|-|—)$/i.test(v)) row[k] = v;
     });
     if (f.trigger) row.trigger = f.trigger.replace(/\s+/g, ' ').trim();
+    if (f.prereq !== undefined) printedPrereqs(row, f.prereq, e.bullpen, key);
     if (prev) { row.updates = prev; row.updatesPage = row.page; n.updated++; } else n.printed++;
     row.effect = effect;
     row.page = e.page;
@@ -514,6 +544,12 @@ ${BANNER}`
   + emit('MMR_NOTE_HINTS', HINT,
     '\n// What the particulars on a trait or tag tend to be, for the ones that take them.');
 
+// Every printed prerequisite has to name something: a power, "X or Y" of powers, a tag,
+// a trait, or an origin.
+Object.keys(powers).forEach(n => (powers[n].prereqs || []).forEach(q => {
+  const ok = q.split(/\s+or\s+/).every(x => powers[x] || tags[x] || traits[x] || /\borigin$/i.test(x));
+  if (!ok) problems.push('prerequisite names nothing: ' + n + ' -> ' + q);
+}));
 if (problems.length) {
   console.error('REFUSING TO WRITE:');
   problems.forEach(p => console.error('  - ' + p));
@@ -530,6 +566,8 @@ fs.writeFileSync(path.join(outDir, 'powers.js'), powersFile, 'utf8');
 fs.writeFileSync(path.join(outDir, 'traits.js'), traitsFile, 'utf8');
 console.log('wrote powers.js and traits.js: ' + JSON.stringify({ powers: Object.keys(powers).length, traits: Object.keys(traits).length, tags: Object.keys(tags).length }));
 expReport.forEach(r => console.log('  ' + r));
+fs.writeFileSync(path.join(bookDir, 'prereq-changes.txt'), prereqChanges.join('\n') + '\n', 'utf8');
+console.log('  ' + prereqChanges.length + ' powers take their rank or prerequisites from a book, not the Bullpen (' + bookDir + '/prereq-changes.txt)');
 ['powers', 'traits', 'tags', 'itemPowers', 'itemRestrictions', 'limitations', 'narrativeItems'].forEach(k => {
   const u = [...unresolved[k]];
   if (u.length) console.log('  ' + u.length + ' ' + k + ' on a profile that resolve to nothing: ' + JSON.stringify(u.slice(0, 12)));

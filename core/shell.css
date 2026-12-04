@@ -896,6 +896,22 @@ textarea.mmr-in{max-width:68ch}
 .mmr-delta .is-add{color:var(--green,#5a9e6f)}
 .mmr-delta .is-rm{color:var(--muted);text-decoration:line-through}
 .mmr-was{color:var(--muted);text-decoration:line-through}
+/* Iconic items you build (items.js). The editor keeps the read view's frame: a name row,
+   the live Power Value, then each list as removable chips, because a power card per line
+   would make a 19-power item a screen and a half of scrolling to reach its restrictions. */
+.mmr-item.is-lost>*:not(.mmr-set-h):not(.mmr-item-row):not(.mmr-hint){opacity:.5}
+.mmr-chip.is-warn{border-color:var(--red,#d9534f);color:var(--red,#d9534f)}
+.mmr-item.is-edit{border-left:3px solid var(--accent);padding-left:10px}
+.mmr-item-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+.mmr-item-row .mmr-item-name{flex:1 1 220px;min-width:140px;font-weight:700}
+.mmr-item-live{font-size:12.5px;margin-top:8px;line-height:1.5}
+.mmr-item-chips{display:flex;flex-wrap:wrap;gap:5px}
+.mmr-item-chip{display:inline-flex;align-items:center;gap:4px;text-transform:none;letter-spacing:0;
+  font-size:11.5px;white-space:normal;padding:2px 3px 2px 7px}
+.mmr-x{border:none;background:none;color:var(--muted);cursor:pointer;padding:0 4px;font-size:11px;line-height:1}
+.mmr-x:hover{color:var(--red,#d9534f)}
+.mmr-item-checks{color:var(--muted)}
+.mmr-item-switch{border-left:3px solid var(--blue);padding:4px 0 4px 9px;margin:0 0 10px}
 .mmr-drift{border-left:3px solid var(--blue)}
 .mmr-report{border-left:3px solid var(--gold,var(--accent))}
 .mmr-edit-note{max-width:68ch}

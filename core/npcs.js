@@ -490,7 +490,7 @@ function renderFullNPCEditor(){
 
   // Identity
   h+=`<div class="card"><div class="label mb-1">Identity</div><div class="form-group"><label>Name</label><input class="editable-input" value="${esc(d.name)}" oninput="S._npcDraft.name=this.value;save()" placeholder="e.g. The Joker"></div><div class="form-group"><label>Description</label><textarea class="editable-textarea" oninput="S._npcDraft.desc=this.value;save()" placeholder="Concept, backstory, appearance...">${esc(d.desc)}</textarea></div>`;
-  h+=`<div class="edit-only form-group"><label>Type</label><select onchange="changeNPCDraftType(this.value)" style="font-size:13px">${npcKinds().filter(k=>k.id!=='team').map(k=>[k.id,k.one||k.label]).map(([k,v])=>`<option value="${k}" ${d.type===k?'selected':''}>${v}</option>`).join('')}</select></div>`;
+  h+=`<div class="edit-only form-group"><label>Type</label><select onchange="changeNPCDraftType(this.value)" style="font-size:13px">${npcKinds().filter(k=>k.id!=='team'&&!k.render).map(k=>[k.id,k.one||k.label]).map(([k,v])=>`<option value="${k}" ${d.type===k?'selected':''}>${v}</option>`).join('')}</select></div>`;
   if(d.type==='nameless')h+=`<div class="form-group"><label>Obstacle Rating</label><input class="editable-input" value="${esc(d.obstacle||'+2')}" oninput="S._npcDraft.obstacle=this.value;save()" placeholder="+2"></div>`;
   h+=`</div>`;
 

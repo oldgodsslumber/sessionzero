@@ -80,7 +80,17 @@ function mmrRuleFor(table, raw) {
   // book never defined; the corrected printing dropped it). Show the name with no rule under it.
   return { name: name, note: '', rule: null };
 }
-function mmrPowerRule(name) { return mmrRuleFor(MMR_POWER_RULES, name); }
+// A later book's change to a printed power (rules.js MMR_POWER_NOTES: the Spider-Verse's
+// webbing TN, the Avengers' thrown-shield timing) goes under the power's own words.
+function mmrPowerRule(name) {
+  const r = mmrRuleFor(MMR_POWER_RULES, name);
+  const N = typeof MMR_POWER_NOTES === 'undefined' ? null : MMR_POWER_NOTES;
+  const notes = r.rule && N && N[r.name];
+  if (!notes || !notes.length) return r;
+  const label = b => (MMR_BOOKS[b] ? MMR_BOOKS[b].short : b);
+  const more = notes.map(n => n.title + ' (' + label(n.book) + ' p. ' + n.page + '): ' + n.text).join('\n\n');
+  return Object.assign({}, r, { rule: Object.assign({}, r.rule, { effect: (r.rule.effect ? r.rule.effect + '\n\n' : '') + more }) });
+}
 function mmrTraitRule(name) { return mmrRuleFor(MMR_TRAIT_RULES, name); }
 function mmrTagRule(name) { return mmrRuleFor(MMR_TAG_RULES, name); }
 // Iconic items (the Avengers Expansion). An item grants ordinary powers and its own kind
@@ -90,6 +100,43 @@ function mmrItemPowerRule(name) {
   const r = mmrPowerRule(name);
   return r && r.rule ? r : mmrItemRule(name);
 }
+// Origins (rules.js). A profile prints one or several — "High Tech: Cybernetics, Mutant",
+// "Mutant; Monstrous: Mummudrai", "Special Training. High Tech: Cybernetics" — and Secret
+// Wars prints its Rank X origins without the "Rank X:" the rules give them.
+function mmrOriginParts(text) {
+  return String(text || '').split(/\s*[,;]\s*|\.\s+/).map(s => s.trim().replace(/^High-Tech\b/, 'High Tech'))
+    .filter(s => s && !/^none$/i.test(s));
+}
+function mmrOriginEffect(o) {
+  const list = (k, l) => (o[k] && o[k].length) ? l + ': ' + o[k].map(n => {
+    const note = (o.traitNotes && o.traitNotes[n]) || (o.powerNotes && o.powerNotes[n]);
+    return note ? n + ' (' + note + ')' : n;
+  }).join(', ') + '.' : '';
+  return [o.text || '',
+    [list('tags', 'Tags'), list('traits', 'Traits'), list('powers', 'Powers'),
+      list('narrativePowers', 'Narrative powers'), list('narrativeLimitations', 'Narrative limitations'),
+      list('suggestedTags', 'Suggested tags'), list('occupations', 'Suggested occupation'),
+      o.minRank ? 'Minimum Rank ' + o.minRank + '.' : '', o.rankXOnly ? 'Rank X only.' : '',
+      o.limitation ? 'Limitation: ' + o.limitation : ''].filter(Boolean).join(' '),
+    o.examples ? 'Examples: ' + o.examples + '.' : ''].filter(Boolean).join('\n\n');
+}
+// What a later book says about this character (rules.js MMR_PROFILE_NOTES): the X-Men
+// Expansion gives Magneto his anti-telepathy helmet. A table's copy finds them by profile.
+function mmrProfileNotes(id) {
+  return (id && typeof MMR_PROFILE_NOTES !== 'undefined' && MMR_PROFILE_NOTES[id]) || [];
+}
+function mmrProfileNotesHTML(id) {
+  return mmrProfileNotes(id).map(x => '<div class="mmr-def"><div class="mmr-def-h">'
+    + `<span class="mmr-def-n">${esc(x.title)}</span>${mmrPage(x.page, x.book)}</div>`
+    + `<div class="mmr-eff">${esc(x.text)}</div></div>`).join('');
+}
+function mmrOriginRule(name) {
+  const T = typeof MMR_ORIGINS === 'undefined' ? null : MMR_ORIGINS;
+  let r = mmrRuleFor(T, name);
+  if (T && !r.rule && T['Rank X: ' + name]) r = mmrRuleFor(T, 'Rank X: ' + name);
+  if (!r.rule) return r;
+  return { name: r.name, note: r.note, rule: { effect: mmrOriginEffect(r.rule), page: r.rule.page, book: r.rule.book } };
+}
 // Rank X's narrative limitations (Secret Wars): Cosmic Hunger, Limited Omnipotence.
 function mmrLimitationRule(name) { return mmrRuleFor(typeof MMR_LIMITATION_RULES === 'undefined' ? null : MMR_LIMITATION_RULES, name); }
 function mmrItemsTitle(items) {
@@ -98,20 +145,130 @@ function mmrItemsTitle(items) {
 }
 // Each item as the profile prints it: its name, kind and Power Value, then what it grants,
 // each with its rule, then its restrictions (and the tags or traits it brings, if any).
-function mmrItemsHTML(items) {
-  return (items || []).map(it => {
-    let h = `<div class="mmr-set mmr-item"><div class="mmr-set-h"><span class="mmr-set-n">${esc(it.name)}</span>`
-      + `<span class="mmr-chip">${esc(it.kind)}</span></div>`;
-    h += `<div class="mmr-pow-note">Power Value ${esc(String(it.value))}${it.origin ? ' · Origin: ' + esc(it.origin) : ''}</div>`;
-    // Not `.map(mmrPowerCardHTML)`: the index would arrive as the edit flag.
-    h += `<div class="mmr-pow-grid">${(it.powers || []).map(n => mmrPowerCardHTML(n, false, mmrItemPowerRule)).join('')}</div>`;
-    const sub = t => `<div class="label" style="margin:8px 0 4px">${esc(t)}</div>`;
-    if (it.restrictions && it.restrictions.length) h += sub('Restrictions') + mmrLabelListHTML(it.restrictions, mmrItemRule);
-    if (it.traits && it.traits.length) h += sub('Traits') + mmrLabelListHTML(it.traits, mmrTraitRule);
-    if (it.tags && it.tags.length) h += sub('Tags') + mmrLabelListHTML(it.tags, mmrTagRule);
-    if (it.note) h += `<div class="mmr-eff mmr-sub"><span class="mmr-kv-k">Note</span>${esc(it.note)}</div>`;
-    return h + '</div>';
-  }).join('');
+// `opts.sheet` is the character holding it (owned or borrowed, what it costs them), and
+// `opts.edit` with an item id turns the box into the builder (items.js has the writers).
+function mmrItemsHTML(items, opts) {
+  opts = opts || {};
+  return (items || []).map(it => (opts.edit && it.id ? mmrItemEditHTML(it, opts) : mmrItemReadHTML(it, opts))).join('');
+}
+function mmrItemValueLine(it, sheet) {
+  const v = typeof mmrItemValue === 'function' ? mmrItemValue(it) : null;
+  const printed = typeof mmrItemPrinted === 'function' ? mmrItemPrinted(it) : null;
+  let t = 'Power Value ' + String(it.value === undefined || it.value === null || it.value === '' ? (v ? v.value : '') : it.value);
+  if (v && printed === null) t = 'Power Value ' + v.value;
+  if (sheet && v && !it.lost && (it.held || 'owned') === 'owned' && it.kind !== 'Battle Suit') {
+    const c = mmrItemOwnerCost(it, sheet);
+    if (c.saved) t += ' · costs this ' + lex('hero').toLowerCase() + ' ' + c.cost + ' (already has ' + c.already.join(', ') + ')';
+  }
+  return t;
+}
+function mmrItemReadHTML(it, opts) {
+  const sheet = opts.sheet || null, ch = opts.ch || null;
+  let h = `<div class="mmr-set mmr-item${it.lost ? ' is-lost' : ''}"><div class="mmr-set-h"><span class="mmr-set-n">${esc(it.name)}</span>`
+    + `<span class="mmr-chip">${esc(it.kind)}</span>`
+    + (sheet && it.held === 'borrowed' ? '<span class="mmr-chip">Borrowed</span>' : '')
+    + (it.lost ? '<span class="mmr-chip is-warn">Lost</span>' : '')
+    + (it.book && it.page ? mmrPage(it.page, it.book) : '')
+    + `</div>`;
+  h += `<div class="mmr-pow-note">${esc(mmrItemValueLine(it, sheet))}${it.origin ? ' · Origin: ' + esc(it.origin) : ''}</div>`;
+  if (it.lost) h += `<div class="mmr-hint">Lost: its powers are gone until it is back. Check the rules for any powers whose prerequisites it was meeting.</div>`;
+  // Not `.map(mmrPowerCardHTML)`: the index would arrive as the edit flag.
+  h += `<div class="mmr-pow-grid">${(it.powers || []).map(n => mmrPowerCardHTML(n, false, mmrItemPowerRule)).join('')}</div>`;
+  const sub = t => `<div class="label" style="margin:8px 0 4px">${esc(t)}</div>`;
+  if (it.restrictions && it.restrictions.length) h += sub('Restrictions') + mmrLabelListHTML(it.restrictions, mmrItemRule);
+  if (it.traits && it.traits.length) h += sub('Traits') + mmrLabelListHTML(it.traits, mmrTraitRule);
+  if (it.tags && it.tags.length) h += sub('Tags') + mmrLabelListHTML(it.tags, mmrTagRule);
+  if (it.note) h += `<div class="mmr-eff mmr-sub"><span class="mmr-kv-k">Note</span>${esc(it.note)}</div>`;
+  if (ch && it.id && it.kind === 'Battle Suit' && mmrItemFind(ch, it.id) && !mmrItemFind(ch, it.id).lo) {
+    h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${esc(it.id)}" onclick="mmrItemToLoadout(this.dataset.i)"`
+      + ` title="Move the suit into a loadout of its own, so putting it on and taking it off is one switch">Wear as a loadout</button></div>`;
+  }
+  return h + '</div>';
+}
+// The builder. Typing writes and draws nothing (the caret stays); adding or removing a
+// power or restriction repaints, because the Power Value moves.
+function mmrItemEditHTML(it, opts) {
+  const sheet = opts.sheet || null, ch = opts.ch || null;
+  const id = esc(it.id);
+  const tin = (field, value, ph, cls) => `<input class="mmr-in${cls ? ' ' + cls : ''}" value="${esc(String(value === undefined || value === null ? '' : value))}"`
+    + (ph ? ` placeholder="${esc(ph)}"` : '') + ` data-i="${id}" oninput="mmrItemSet(this.dataset.i,'${field}',this.value)">`;
+  const sel = (fn, cur, opts2) => `<select class="mmr-in" style="width:auto" data-i="${id}" onchange="${fn}(this.dataset.i,this.value)">`
+    + opts2.map(o => `<option value="${esc(o[0])}"${cur === o[0] ? ' selected' : ''}>${esc(o[1])}</option>`).join('') + '</select>';
+  const chip = (list, v, label) => `<span class="mmr-chip mmr-item-chip">${esc(label || v)}`
+    + `<button class="mmr-x" data-i="${id}" data-n="${esc(v)}" onclick="mmrItemListRemove(this.dataset.i,'${list}',this.dataset.n)" title="Remove ${esc(v)}">✕</button></span>`;
+  const addRow = (list, dl, ph) => `<div class="mmr-add"><input id="mmr-add-${list}-${id}" list="${dl}" placeholder="${esc(ph)}"`
+    + ` data-i="${id}" onkeydown="if(event.key==='Enter'){event.preventDefault();mmrItemListAddFrom(this.dataset.i,'${list}')}">`
+    + `<button class="btn btn-gold btn-xs" data-i="${id}" onclick="mmrItemListAddFrom(this.dataset.i,'${list}')">Add</button></div>`;
+  const sub = t => `<div class="label" style="margin:10px 0 4px">${esc(t)}</div>`;
+  const v = mmrItemValue(it);
+  let h = `<div class="mmr-set mmr-item is-edit${it.lost ? ' is-lost' : ''}">`;
+  h += `<div class="mmr-item-row">${tin('name', it.name, 'Name', 'mmr-item-name')}`
+    + sel('mmrItemSetKind', it.kind, [['Iconic Item', 'Iconic item'], ['Battle Suit', 'Battle suit']])
+    + sel('mmrItemSetHeld', it.held || 'owned', [['owned', 'Owned'], ['borrowed', 'Borrowed']])
+    + `<label class="mmr-chk"><input type="checkbox"${it.lost ? ' checked' : ''} data-i="${id}" onchange="mmrItemSetLost(this.dataset.i,this.checked)"> Lost</label>`
+    + `<button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemRemove(this.dataset.i)" title="Remove this item from the sheet">Remove</button></div>`;
+  h += `<div class="mmr-fgrid"><div class="mmr-f"><label>Origin</label>${tin('origin', it.origin, 'High Tech, Magic, Mythic: Asgardian…').replace('<input ', '<input list="mmr-dl-origins" ')}</div>`
+    + `<div class="mmr-f"><label>Printed Power Value</label>${tin('value', it.value, String(v.value))}</div></div>`;
+  // The live number: what the powers and restrictions come to, and what this owner pays.
+  let live = `<b>Power Value ${v.value}</b> — ${v.picks} pick${v.picks === 1 ? '' : 's'} of powers, less ${v.restrictions} restriction${v.restrictions === 1 ? '' : 's'}`;
+  if (sheet && (it.held || 'owned') === 'owned' && it.kind !== 'Battle Suit') {
+    const c = mmrItemOwnerCost(it, sheet);
+    live += ` · costs this ${esc(lex('hero').toLowerCase())} <b>${c.cost}</b>` + (c.saved ? ` (already has ${esc(c.already.join(', '))})` : '');
+  }
+  if (mmrItemPrinted(it) !== v.value) live += ` <button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemUseComputed(this.dataset.i)">Use ${v.value}</button>`;
+  h += `<div class="mmr-item-live">${live}</div>`;
+  const weapon = mmrItemWeaponLine(it);
+  const others = (it.powers || []).filter(p => p !== weapon);
+  h += sub('Powers') + `<div class="mmr-item-chips">${others.map(p => chip('powers', p, p + (mmrItemPowerPicks(p) > 1 ? ' · ' + mmrItemPowerPicks(p) : ''))).join('') || '<span class="mmr-hint">None yet.</span>'}</div>`
+    + addRow('powers', 'mmr-dl-itempowers', 'Add a power or an item power (Uru, Summonable, Stackable…)');
+  const w = weapon ? mmrWeaponParse(weapon) : null;
+  if (w) {
+    const wf = (k, label, ph) => `<div class="mmr-f"><label>${label}</label><input class="mmr-in" value="${esc(w[k])}" placeholder="${esc(ph)}"`
+      + ` data-i="${id}" oninput="mmrItemWeaponSet(this.dataset.i,'${k}',this.value)"></div>`;
+    h += sub('Weapon') + `<div class="mmr-fgrid">${wf('reach', 'Melee range', 'Reach, Reach +1')}${wf('range', 'Thrown / ranged', '10, Unlimited')}`
+      + `${wf('melee', 'Melee multiplier', '+1')}${wf('agility', 'Agility multiplier', '+1')}</div>`
+      + `<div class="mmr-item-chips">${chip('powers', weapon, 'Remove the weapon')}</div>`;
+  } else if (weapon) {
+    h += sub('Weapon') + `<div class="mmr-item-chips">${chip('powers', weapon)}</div>`;
+  } else {
+    h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemWeaponAdd(this.dataset.i)">+ It is a weapon</button></div>`;
+  }
+  h += sub('Restrictions') + `<div class="mmr-item-chips">${(it.restrictions || []).map(r => chip('restrictions', r, r + ' · ' + mmrRestrictionKind(r))).join('') || '<span class="mmr-hint">None.</span>'}</div>`
+    + addRow('restrictions', 'mmr-dl-restrictions', 'Carried, Worn, Flashy, Requires: Logic 2 or more…');
+  h += sub('Tags and traits it gives') + `<div class="mmr-item-chips">${(it.tags || []).map(t => chip('tags', t, t + ' · tag')).join('')}${(it.traits || []).map(t => chip('traits', t, t + ' · trait')).join('')}</div>`
+    + addRow('tags', 'mmr-dl-tags', 'Add a tag') + addRow('traits', 'mmr-dl-traits', 'Add a trait');
+  h += `<div class="mmr-f"><label>Note</label><textarea class="mmr-in" rows="2" data-i="${id}" oninput="mmrItemSet(this.dataset.i,'note',this.value)">${esc(it.note || '')}</textarea></div>`;
+  const checks = mmrItemChecks(it, sheet);
+  if (sheet && it.kind !== 'Battle Suit' && (it.held || 'owned') === 'owned' && !it.lost && !mmrItemHasPower(sheet, it.name)) {
+    h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemTakePower(this.dataset.i)">Add the Iconic Item power</button></div>`;
+  }
+  if (checks.length) h += `<ul class="mmr-delta mmr-item-checks">${checks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+  if (ch && it.kind === 'Battle Suit' && mmrItemFind(ch, it.id) && !mmrItemFind(ch, it.id).lo) {
+    h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemToLoadout(this.dataset.i)">Wear as a loadout</button></div>`;
+  }
+  return h + '</div>';
+}
+// The Items card on a sheet you own: the items, the old Iconic Weapon lines the Avengers
+// Expansion turns into items (offered, never switched for you), and the add box.
+function mmrItemsCardHTML(p, ch, ed) {
+  let h = '';
+  if (ed && ch) {
+    (p.powers || []).forEach(x => {
+      const src = mmrIconicWeaponMatch(x.name);
+      if (!src) return;
+      h += `<div class="mmr-hint mmr-item-switch">The Avengers Expansion turns <b>${esc(x.name.replace(/\s*[[(].*$/, ''))}</b> into an iconic item: `
+        + `<b>${esc(src.name)}</b>, Power Value ${esc(String(src.value))} (${esc(mmrBook(src).short)} p. ${esc(String(src.page))}). `
+        + `<button class="btn btn-secondary btn-xs" data-n="${esc(x.name)}" onclick="mmrItemSwitchWeapon(this.dataset.n)">Switch to the item</button></div>`;
+    });
+  }
+  h += mmrItemsHTML(p.items, { edit: ed && !!ch, sheet: ch ? p : null, ch: ch });
+  if (ed && ch) {
+    h += `<div class="mmr-add"><input id="mmr-add-item" list="mmr-dl-items" placeholder="Add an item from the books, or name a new one…"`
+      + ` onkeydown="if(event.key==='Enter'){event.preventDefault();mmrItemAddFrom()}">`
+      + `<button class="btn btn-gold btn-xs" onclick="mmrItemAddFrom()">Add</button>`
+      + `<button class="btn btn-secondary btn-xs" onclick="mmrItemAdd('')">Blank item</button></div>`;
+  }
+  return h;
 }
 
 // The set as Chapter 8 prints it above the power list, which the OCR read in its own
@@ -594,11 +751,22 @@ function mmrStatBlockBody(p, opts) {
     : `<div class="mmr-eff mmr-eff-on">${esc(p.formNote)}</div>`);
   const powers = mmrPowersHTML(p, ed);
   if (powers) h += card('mmr-wide is-powers', 'Powers', powers);
-  // Read-only even while editing: there is no editor for an item yet, so a player's copy
-  // keeps the book's box as it is.
-  if (p.items && p.items.length) h += card('mmr-wide is-powers', mmrItemsTitle(p.items), mmrItemsHTML(p.items));
+  // A player's own copy edits its items in place, the book's included (items.js); the
+  // Official tab and a table's copy draw the book's box as printed.
+  if ((p.items && p.items.length) || (ed && ch)) {
+    h += card('mmr-wide is-powers', (p.items && p.items.length) ? mmrItemsTitle(p.items) : 'Iconic items & battle suits', mmrItemsCardHTML(p, ch, ed));
+  }
+  // Vehicles and starships the player has given this hero (shelf.js), stats from the book.
+  if (ch && typeof mmrRidesCardHTML === 'function') {
+    const rides = mmrRidesCardHTML(p, ed);
+    if (rides) h += card('mmr-wide is-powers', 'Vehicles & starships', rides);
+  }
   if ((p.traits && p.traits.length) || ed) h += card('mmr-wide', 'Traits', mmrLabelListHTML(p.traits, mmrTraitRule, ed, 'traits'));
   if ((p.tags && p.tags.length) || ed) h += card('mmr-wide', 'Tags', mmrLabelListHTML(p.tags, mmrTagRule, ed, 'tags'));
+  const origins = mmrOriginParts(p.origin);
+  if (origins.length) h += card('mmr-wide', origins.length > 1 ? 'Origins' : 'Origin', mmrLabelListHTML(origins, mmrOriginRule));
+  const later = mmrProfileNotesHTML(p.id || (ch && ch.profile));
+  if (later) h += card('mmr-wide', 'From later books', '<div class="mmr-defs">' + later + '</div>');
   if (ch) h += card('mmr-wide mmr-los', 'Loadouts', mmrLoadoutsCardHTML(ch));
   const story = (field, t) => ed
     ? `<textarea class="mmr-in" rows="6" oninput="mmrOwnSet('${field}',this.value)">${esc(t || '')}</textarea>`
@@ -610,6 +778,12 @@ function mmrStatBlockBody(p, opts) {
     h += mmrDataList('mmr-dl-powers', Object.keys(MMR_POWER_RULES));
     h += mmrDataList('mmr-dl-traits', Object.keys(MMR_TRAIT_RULES));
     h += mmrDataList('mmr-dl-tags', Object.keys(MMR_TAG_RULES));
+    if (ch) {
+      h += mmrDataList('mmr-dl-items', Object.keys(mmrItemCatalog()));
+      h += mmrDataList('mmr-dl-itempowers', Object.keys(MMR_POWER_RULES).concat(Object.keys(MMR_ITEM_RULES).filter(k => MMR_ITEM_RULES[k].kind === 'power')).sort());
+      h += mmrDataList('mmr-dl-restrictions', MMR_RESTRICTION_SUGGEST);
+      h += mmrDataList('mmr-dl-origins', Object.keys(typeof MMR_ORIGINS === 'undefined' ? {} : MMR_ORIGINS));
+    }
   }
   return h + '</div>';
 }
@@ -653,9 +827,11 @@ function mmrSheetExtra(ch) {
   // from the roster mirror, which runs inside save() — so this is where it gets
   // written down.
   const fresh = (ch && !ch.sheet && ch.profile) ? mmrMigrateChar(ch) : false;
+  // Items need ids before the builder can address one (the book's boxes carry none).
+  const ided = (typeof mmrItemEnsureIds === 'function') ? mmrItemEnsureIds(ch) : false;
   const eff = mmrEffective(ch);
   if (eff) {
-    if (fresh && typeof save === 'function') save();
+    if ((fresh || ided) && typeof save === 'function') save();
     return mmrStatBlockHTML(eff, {
       wide: true, toggle: true, ch: ch,
       edit: (typeof sysEditing === 'function') ? sysEditing() : false,
@@ -720,6 +896,10 @@ function mmrNpcRulesBody(n) {
   h += sec('Narrative items', nItems.length ? mmrLabelListHTML(nItems, mmrItemRule) : '');
   h += sec('Traits', traits.length ? mmrLabelListHTML(traits, mmrTraitRule) : '');
   h += sec('Tags', tags.length ? mmrLabelListHTML(tags, mmrTagRule) : '');
+  const origins = mmrOriginParts(n.origin);
+  h += sec(origins.length > 1 ? 'Origins' : 'Origin', origins.length ? mmrLabelListHTML(origins, mmrOriginRule) : '');
+  const later = mmrProfileNotesHTML(n.profile);
+  h += sec('From later books', later ? '<div class="mmr-defs">' + later + '</div>' : '');
   return h + '</div>';
 }
 
@@ -808,7 +988,7 @@ function mmrSheetPrintBody(ch) {
     });
   }
   (p.items || []).forEach(it => {
-    h += head(it.name + ' · ' + it.kind + ' · Power Value ' + it.value);
+    h += head(it.name + ' · ' + it.kind + ' · ' + mmrItemValueLine(it, p) + (it.held === 'borrowed' ? ' · borrowed' : '') + (it.lost ? ' · LOST' : ''));
     (it.powers || []).forEach(n => {
       const r = mmrItemPowerRule(n), u = r.rule || {};
       h += entry(r.name, r.note, '', u.effect || '');
@@ -820,6 +1000,18 @@ function mmrSheetPrintBody(ch) {
   });
   if (p.traits && p.traits.length) h += head('Traits') + defs(p.traits, mmrTraitRule);
   if (p.tags && p.tags.length) h += head('Tags') + defs(p.tags, mmrTagRule);
+  const origins = mmrOriginParts(p.origin);
+  if (origins.length) h += head(origins.length > 1 ? 'Origins' : 'Origin') + defs(origins, mmrOriginRule);
+  if ((p.vehicles || []).length && typeof mmrRide === 'function') {
+    h += head('Vehicles & starships') + p.vehicles.map(v => {
+      const r = mmrRide(v.kind, v.name);
+      const facts = r ? [mmrRideSpeed(v.kind, r), 'Health ' + r.health, r.size, r.passengers ? r.passengers + ' passengers' : '',
+        (r.powers || []).join(', '), (r.traits || []).join(', ')].filter(Boolean).join(' · ') : '';
+      return entry(v.name, v.note || '', facts, '');
+    }).join('');
+  }
+  const later = mmrProfileNotes(p.id || ch.profile);
+  if (later.length) h += head('From later books') + later.map(x => entry(x.title, '', (MMR_BOOKS[x.book] || MMR_BOOKS.core).short + ' p. ' + x.page, x.text)).join('');
   if (p.history) h += head('History') + `<div class="pr-blk"><div class="pr-sub">${E(p.history)}</div></div>`;
   if (p.personality) h += head('Personality') + `<div class="pr-blk"><div class="pr-sub">${E(p.personality)}</div></div>`;
   return h + '</div>';

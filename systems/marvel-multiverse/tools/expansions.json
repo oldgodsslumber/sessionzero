@@ -1,5 +1,13 @@
 {
   "_": "Where each expansion's rules sit, for tools/label-entries.mjs, tools/power-entries.mjs and tools/build-rules.mjs. PDF page numbers (the book prints PDF n as page n-1). names are the entry headings in print order; the parser reads between them, so a name missing here is text swallowed by the entry above it. Listed in publication order: where two books print the same rule, the later one is the update and its text wins.",
+  "xmen": {
+    "dir": ".book-xmen",
+    "title": "X-Men Expansion",
+    "powers": ["159-172"],
+    "traits": {"pdf":"153-153","after":"NEW TRAITS","names":["External Awareness","Hive Mind","Infector","Magic Item Reliance","Unusual Size","Venomous"]},
+    "tags": {"pdf":"154-155","after":"NEW TAGS","until":"NEW POWERS","names":["Arakkii","Early Bloomer","Externally Immortal","Krakoan","Mental Health Conditions","Mobility Issues","Mutant Associate","Secondary Mutation"]},
+    "narrative": {"pdf":"169-171","after":"Narrative Power Descriptions","until":"RANDOM ENCOUNTERS","names":["Cannot Lose","DNA Manipulation","Duplicate Self","Instant Evolution","Restart"]}
+  },
   "spiderverse": {
     "dir": ".book-spiderverse",
     "title": "Spider-Verse Expansion",
@@ -8,14 +16,6 @@
     "traits": {"pdf":"139-140","after":"NEW TRAITS","until":"NEW TAGS","names":["Hive Mind","Infector","Magic Item Reliance","Suspicious","Symbiotic Spider-Blinder","Unusual Size"]},
     "tags": {"pdf":"140-140","after":"NEW TAGS","until":"NEW POWERS","names":["Clone","Mental Health Conditions","Mobility Issues","Patron"]},
     "narrative": {"pdf":"150-152","after":"Narrative Power Descriptions","until":"RANDOM ENCOUNTERS","names":["Corrupting Touch","Magic Masks"]}
-  },
-  "xmen": {
-    "dir": ".book-xmen",
-    "title": "X-Men Expansion",
-    "powers": ["159-172"],
-    "traits": {"pdf":"153-153","after":"NEW TRAITS","names":["External Awareness","Hive Mind","Infector","Magic Item Reliance","Unusual Size","Venomous"]},
-    "tags": {"pdf":"154-155","after":"NEW TAGS","until":"NEW POWERS","names":["Arakkii","Early Bloomer","Externally Immortal","Krakoan","Mental Health Conditions","Mobility Issues","Mutant Associate","Secondary Mutation"]},
-    "narrative": {"pdf":"169-171","after":"Narrative Power Descriptions","until":"RANDOM ENCOUNTERS","names":["Cannot Lose","DNA Manipulation","Duplicate Self","Instant Evolution","Restart"]}
   },
   "avengers": {
     "dir": ".book-avengers",

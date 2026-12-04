@@ -556,23 +556,24 @@ function check(name, fn) {
       Object.keys(P).filter(function(n){return P[n].book==='xmen'&&P[n].set!=='Narrative';}).length,
       T['Krakoan']&&[T['Krakoan'].book,T['Krakoan'].updates,T['Krakoan'].updatesPage>0].join('/'),
       MMR_TRAIT_RULES['Hive Mind']&&MMR_TRAIT_RULES['Hive Mind'].book].join('|');})()`);
-    // 13 powers the X-Men book prints first, and 3 it rewords from Spider-Verse's; one of the
-    // first, Power Slider, the Avengers book rewords again, and Secret Wars rewords
-    // Precognition 1, so 14 rows are still X-Men's.
-    return r === 'Narrative/xmen|14|xmen/core/true|xmen' || r;
+    // The X-Men book came first (Spider-Verse cites its pages and reprints its powers "for
+    // your convenience"), so it prints 43 powers first. Spider-Verse rewords Copy Psyche and
+    // Resurrect, the Avengers book Power Slider and Secret Wars Precognition 1, which leaves
+    // 39 rows in X-Men's words. Spider-Verse also rewords Hive Mind (no longer Brood only).
+    return r === 'Narrative/xmen|39|xmen/core/true|spiderverse' || r;
   });
   // The owner's call, 2026-12-03: a book's own words beat the Bullpen's paraphrase.
   check('[rules] a power any book prints is in that book\'s words, not the Bullpen\'s', () => {
     const r = ev(`(function(){var P=MMR_POWER_RULES;return [
       /15 Focus per round/.test(P['Time-Out'].cost||'')+'',
-      /Techno-Organic virus/.test(P['Cure-All'].effect)+'/'+P['Cure-All'].book,   // X-Men reprints it word for word
+      /Techno-Organic virus/.test(P['Cure-All'].effect)+'/'+P['Cure-All'].book,   // Spider-Verse reprints it word for word
       /Prerequisites:/.test(P['Blink'].effect)+'',
       Object.keys(P).filter(function(n){return P[n].source;}).length].join('|');})()`);
     // Time-Out's cost per round is the rule the Bullpen dropped; the Bullpen's effects end in
     // "Prerequisites: ..." where the books print it as a field of its own; 13 powers are in
     // no book on disk and stay the Bullpen's (Iconic Item was the fourteenth, until the Avengers
     // book; Secret Wars prints five more: the four emotion powers and Power Cosmic).
-    return r === 'true|true/spiderverse|false|8' || r;
+    return r === 'true|true/xmen|false|8' || r;
   });
   check('[rules] a rule a later book rewords keeps the earlier wording for that book\'s own characters', () => {
     const rulesOn = id => {
@@ -1048,7 +1049,7 @@ function check(name, fn) {
     const quiet = ev("mmrLegalityReport({rank:4,karma:0,health:10,focus:10,abilities:{},traits:[],tags:[],"
       + "powers:[{set:'Basic',name:'Mighty 3'}]}).filter(function(x){return /Mighty/.test(x.what+x.text)}).length");
     const loud = ev("mmrLegalityReport({rank:4,karma:0,health:10,focus:10,abilities:{},traits:[],tags:[],"
-      + "powers:[{set:'x',name:'Spider-Dodge'}]}).filter(function(x){return /Spider-Sense/.test(x.text)}).length");
+      + "powers:[{set:'x',name:'Mind Reading'}]}).filter(function(x){return /Telepathic Link/.test(x.text)}).length");
     return (quiet === 0 && loud === 1) || 'tiered ' + quiet + ', unmet ' + loud;
   });
   check('[own] a made-up name is reported rather than silently accepted', () => {
@@ -1187,6 +1188,115 @@ function check(name, fn) {
     return (t.length > 3 && /hero/i.test(t)) || 'the title went to "' + t + '"';
   });
   check('[own] nothing in §5A threw', () => !errs.length || JSON.stringify(errs));
+
+  // ─── the rules pass (rules.js, built from tools/book-rules/<book>.json) ─────────
+  check('[rules] a later book\'s row wins and keeps the earlier one', () => {
+    const r = ev("JSON.stringify([MMR_MANEUVERS['Once an Avenger'].book, Object.keys(MMR_MANEUVERS['Once an Avenger'].alt||{}).join(), MMR_CONDITIONS.Stunned.book, MMR_CONDITIONS.Stunned.updates, MMR_RULE_SECTIONS.henchmen.book, MMR_RULE_SECTIONS.henchmen.reprints])");
+    return r === '["avengers","spiderverse","avengers","core","secretwars","avengers"]' || r;
+  });
+  check('[rules] every book\'s tables made it in', () => {
+    const r = ev("JSON.stringify([!!MMR_GEAR['Night-Night Gun'], MMR_GEAR['Flash-bang Grenade'].ranged.bonus, !!MMR_VEHICLES['Thor\\'s Chariot'], !!MMR_VEHICLES['Pogo Plane'], MMR_MANEUVERS['Evil Plan'].villain, MMR_SCHOOLING.boxes.length, MMR_RULE_SECTIONS.starships.hqProfiles.length])");
+    return r === '[true,"+1",true,true,true,10,8]' || r;
+  });
+  check('[rules] a later book\'s change to a core power shows under the power', () => {
+    const e = ev("mmrPowerRule('Webcasting').rule.effect");
+    const s = ev("mmrPowerRule('Hurled Shield Bash').rule.effect");
+    const plain = ev("MMR_POWER_RULES['Webcasting'].effect");
+    if (!/TN 16/.test(e) || !/Spider-Verse/.test(e)) return 'webbing note missing: ' + e.slice(-160);
+    if (!/start of the thrower's next turn/.test(s)) return 'shield note missing';
+    return !/TN 16/.test(plain) || 'the note was written into the book\'s own words';
+  });
+  check('[rules] Rank X and Secret Wars origins have a card', () => {
+    const r = ev("JSON.stringify(['Monstrous: Marvel Zombie','Weird Science: Power Cosmic','Cosmic Being'].map(o => !!mmrOriginRule(o).rule))");
+    return r === '[true,true,true]' || r;
+  });
+  check('[rules] a later book\'s note reaches the core character it names', () => {
+    const r = ev("JSON.stringify([mmrProfileNotes('juggernaut').map(n => n.book).join(), mmrProfileNotes('magneto').length])");
+    return r === '["xmen,avengers,avengers",2]' || r;
+  });
+
+  // ─── M8: building iconic items (items.js) and the shelves (shelf.js) ────────────
+  const idoc = dom.window.document;
+  check('[items] the catalogue: 88 items, and the book\'s arithmetic holds for all but five suits', () => {
+    const r = JSON.parse(ev("JSON.stringify({n:Object.keys(MMR_ITEMS).length,off:Object.keys(MMR_ITEMS).filter(function(k){return mmrItemValue(MMR_ITEMS[k]).value!==MMR_ITEMS[k].value}).sort(),listed:MMR_ITEM_VALUE_DISAGREES.length,frozen:Object.isFrozen(MMR_ITEMS['Mjolnir'].powers)})"));
+    const five = ["Doctor Doom's Armor", "Iron Man's Standard Armor", 'Iron Spider Armor', "Teen Immortus' Armor", 'War Machine Armor'];
+    return (r.n === 88 && JSON.stringify(r.off) === JSON.stringify(five) && r.listed === 5 && r.frozen) || JSON.stringify(r);
+  });
+  // The books name who pays less, and why, and four of six agree. Two notes are the book's
+  // slips: Mjolnir costs Thor 2 by its note, but the Core Rulebook's Thor lacks seven of its
+  // lines, so it is 4; Juggernaut's Helmet costs him 1 "since he already has Uncanny 1", but
+  // the Core Rulebook's Juggernaut prints no Uncanny at all, so it is 2.
+  check('[items] an owner pays for what they do not already have, as the books\' own notes say', () => {
+    const r = ev("JSON.stringify([['angel',\"Angel's Techno-Organic Wings\"],['blink-earth-295',\"Blink's Displacement-Field Daggers\"],['juggernaut',\"Juggernaut's Helmet\"],['magneto',\"Magneto's Helmet\"],['thor-thor-odinson','Tormod'],['thor-thor-odinson','Mjolnir']].map(function(x){return mmrItemOwnerCost(mmrCatalogItem(x[1]),mmrProfile(x[0])).cost}))");
+    return r === '[1,1,2,1,2,4]' || r;
+  });
+  check('[items] every printed Weapon line reads into fields and writes back the same', () => {
+    const bad = JSON.parse(ev("JSON.stringify(Object.keys(MMR_ITEMS).map(function(k){return mmrItemWeaponLine(MMR_ITEMS[k])}).filter(Boolean).filter(function(l){var w=mmrWeaponParse(l);return !w||JSON.stringify(mmrWeaponParse(mmrWeaponText(w)))!==JSON.stringify(w)}))"));
+    return !bad.length || bad.join(' | ');
+  });
+  check('[items] every old Iconic Weapon power has a book item to switch to', () => {
+    const r = JSON.parse(ev("JSON.stringify(MMR_PROFILES.flatMap(function(p){return p.powers.filter(function(x){return /^Iconic Weapon/.test(x.name)}).filter(function(x){return !mmrIconicWeaponMatch(x.name)}).map(function(x){return p.id})}))"));
+    return !r.length || 'no match for ' + r.join(', ');
+  });
+  check('[items] on your own copy: switch, rename, borrow, lose, and the book stays as printed', () => {
+    ev("mmrPlayProfile('thor-thor-odinson');_sysEdit=true;showTab('hero')");
+    const offered = idoc.querySelectorAll('#hero-sheet .mmr-item-switch').length;
+    ev("mmrItemSwitchWeapon(S.char.sheet.powers.filter(function(x){return /^Iconic Weapon/.test(x.name)})[0].name)");
+    const id = ev("S.char.sheet.items[0].id");
+    const pw = () => ev("JSON.stringify(S.char.sheet.powers.filter(function(x){return /^Iconic/.test(x.name)}).map(function(x){return x.name}))");
+    const a = pw();
+    ev("mmrItemSet(" + JSON.stringify(id) + ",'name','Mjolnir II')");
+    const b = pw();
+    ev("mmrItemSetHeld(" + JSON.stringify(id) + ",'borrowed')");
+    const c = pw();
+    ev("mmrItemSetHeld(" + JSON.stringify(id) + ",'owned');mmrItemSetLost(" + JSON.stringify(id) + ",true)");
+    const lost = ev("mmrLegalityReport(mmrEffective(S.char)).some(function(x){return /is lost/.test(x.text)})");
+    const book = ev("JSON.stringify([mmrProfile('thor-thor-odinson').items||null,MMR_ITEMS['Mjolnir'].powers.length,mmrProfile('thor-thor-odinson').powers.some(function(x){return /^Iconic Weapon/.test(x.name)})])");
+    const ok = offered === 1 && a === '["Iconic Item: Mjolnir"]' && b === '["Iconic Item: Mjolnir II"]' && c === '[]' && lost && book === '[null,17,true]';
+    ev("_sysEdit=false");
+    return ok || JSON.stringify({ offered, a, b, c, lost, book });
+  });
+  check('[items] the builder\'s Power Value moves with a restriction, and typing does not repaint', () => {
+    const id = ev("S.char.sheet.items[0].id");
+    const before = ev("mmrItemValue(S.char.sheet.items[0]).value");
+    ev("mmrItemListAdd(" + JSON.stringify(id) + ",'restrictions','Loud')");
+    const after = ev("mmrItemValue(S.char.sheet.items[0]).value");
+    const repaints = ev("(function(){var n=0,r=renderHero;renderHero=function(){n++;return r.apply(this,arguments)};try{mmrItemSet(" + JSON.stringify(id) + ",'note','typed');mmrItemWeaponSet(" + JSON.stringify(id) + ",'range','20')}finally{renderHero=r}return n})()");
+    const line = ev("mmrItemWeaponLine(S.char.sheet.items[0])");
+    return (before === 22 && after === 21 && repaints === 0 && /Reach\/20/.test(line)) || JSON.stringify({ before, after, repaints, line });
+  });
+  check('[items] nothing an item edit writes is undefined (one undefined wedges every Firebase save)', () => {
+    const bad = ev("(function(){var out=[];(function walk(x,p){if(x===undefined){out.push(p);return}if(x&&typeof x==='object')Object.keys(x).forEach(function(k){walk(x[k],p+'.'+k)})})(S.char,'char');return out.join(',')})()");
+    return !bad || bad;
+  });
+  check('[items] Tony in a book suit is the book\'s Iron Man in it, and taking it off is the base sheet', () => {
+    ev("mmrPlayProfile('tony-stark');mmrItemWearFromCatalog('Hulkbuster Armor')");
+    const same = ev("(function(){var e=mmrEffective(S.char),h=mmrProfile('iron-man-hulkbuster-armor');return JSON.stringify([e.rank,e.health,e.focus,e.abilities,e.damage,e.speeds])===JSON.stringify([h.rank,h.health,h.focus,h.abilities,h.damage,h.speeds])})()");
+    const delta = ev("mmrLoadoutDelta(S.char,mmrActiveLoadout(S.char)).some(function(d){return d.how==='add'&&d.text==='Hulkbuster Armor'})");
+    ev("mmrLoadoutActivate('base')");
+    const off = ev("JSON.stringify([mmrEffective(S.char).rank,(mmrEffective(S.char).items||[]).length])");
+    return (same && delta && off === '[2,0]') || JSON.stringify({ same, delta, off });
+  });
+  check('[shelf] the Items and Vehicles shelves: every item, every vehicle and starship', () => {
+    ev("_npcTab='items';showTab('npcs');renderNPCs()");
+    const items = idoc.querySelectorAll('#mmr-shelf-items .npc-card').length;
+    ev("_npcTab='vehicles';renderNPCs()");
+    const rides = idoc.querySelectorAll('#mmr-shelf-vehicles .npc-card').length;
+    const want = ev("Object.keys(MMR_VEHICLES).length+mmrStarships().length");
+    const types = ev("npcKinds().filter(function(k){return k.render}).map(function(k){return k.id}).join()");
+    return (items === 88 && rides === want && want === 33 && types === 'official,items,vehicles') || JSON.stringify({ items, rides, want, types });
+  });
+  check('[shelf] a starship on the table carries its traits with their rules, and a vehicle on a hero prints', () => {
+    ev("mmrRideToTable('starship','Milano')");
+    const row = JSON.parse(ev("JSON.stringify(S.npcs[S.npcs.length-1])"));
+    const body = ev("SYS.npc.bodyExtra(S.npcs[S.npcs.length-1])");
+    ev("mmrRideGive('vehicle',\"Captain America's Motorcycle\")");
+    const printed = ev("mmrSheetPrintHTML(S.char).indexOf(\"Captain America's Motorcycle\")>=0");
+    const ok = row.type === 'other' && row.starship === 'Milano' && row.health === 400 && /Star Drive/.test(row.hqTraits)
+      && /Downtime/.test(body) && /Plasma Cannons/.test(body) && printed && !Object.keys(row).some(k => row[k] === undefined);
+    return ok || JSON.stringify({ row, body: body.length, printed });
+  });
+  check('[items] nothing in M8 threw', () => !errs.length || JSON.stringify(errs));
 
   console.log('\nPASS ' + ok.length);
   if (fails.length) {

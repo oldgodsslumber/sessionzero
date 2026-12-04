@@ -1,0 +1,265 @@
+{
+  "book": "xmen",
+  "chapter": "Chapter 12: New Rules, pp. 130–171; Reliances p. 173",
+  "maneuvers": [
+    { "name": "Need a Hand, Bub?", "team": "Alpha Flight", "type": "Offensive", "level": 2, "once": "adventure", "page": 130,
+      "effect": "Wolverine (Logan) makes a surprise appearance and joins the team for the rest of this fight. He is passing through on a separate mission and leaves immediately afterward." },
+    { "name": "Outta Here!", "team": "Exiles", "type": "Defensive", "level": 2, "page": 130,
+      "effect": "If the team has a Tallus, it realizes the team members are overmatched and spontaneously transports them back to the Crystal Palace." },
+    { "name": "Boarding Action", "team": "Marauders", "type": "Offensive", "level": 1, "page": 130,
+      "effect": "Each team member gets an additional movement action for free this round." },
+    { "name": "Lessons Learned", "team": "New Mutants", "type": "Rally", "level": 2, "page": 131,
+      "effect": "Each team member can check an additional box on the Schooling Advancement Chart at the end of this adventure. A character can benefit from this only once until they gain a rank, after which they can benefit from it again." },
+    { "name": "Get a Clue", "team": "X-Factor", "type": "Rally", "level": 1, "page": 131,
+      "effect": "Each team member has an edge on checks made while looking for clues or asking people questions. This lasts for one hour or until they leave the vicinity." },
+    { "name": "Gloves Off", "team": "X-Force", "type": "Offensive", "level": 2, "page": 131,
+      "effect": "Any damaging attack the team members make this round automatically causes bleeding, no matter what kind of attack it is." },
+    { "name": "Instant Comeback", "team": "X-Men", "type": "Rally", "level": 3, "page": 131,
+      "effect": "A single member of the team who has been killed in this battle is immediately resurrected on Krakoa at the end of this round with full Health and Focus and all of their memories. If they have a means of returning to the team (a Krakoan gate, say), they can do so right away.",
+      "note": "Meant for the Krakoan era; it can be modified for any situation in which the characters have access to resurrection." }
+  ],
+  "maneuverRules": { "page": 130,
+    "text": "These are available in addition to the standard team maneuvers. The team chooses one before an adventure begins, as usual, and must meet its level requirement. List the maneuver's name in the notes section of the character sheet. Player-created teams can use them too." },
+
+  "schooling": { "page": 133, "section": "Getting Schooled, pp. 132–134",
+    "boxes": ["Ability point", "Ability point", "Ability point", "Ability point", "Ability point", "Power", "Power", "Power", "Power", "Trait"],
+    "rules": [
+      "Usable by any character who has not hit their rank cap; designed for young mutants in training, but the Narrator can allow it for anyone.",
+      "The space between one rank and the next is divided into ten boxes. Each time the character undergoes intensive training or has an adventure, their controller (player or Narrator) checks off one box of their choice and takes its bonus.",
+      "Powers picked this way may have a prerequisite of the rank the character is moving up to (a Rank 3 character can pick Rank 4 powers).",
+      "A power pick can be traded for an ability point or a trait, just as it normally can.",
+      "When all ten boxes are checked, the character rises to the next rank and receives the rank-up bonuses not yet awarded: +1 to their damage multipliers and +1 Karma.",
+      "Every gained ability point recalculates what depends on it: ability defenses, Health, Focus, damage bonuses, Initiative modifier and speeds (p. 134).",
+      "Rate (p. 134): usually one box per major battle or encounter in an adventure where the character uses their powers and the outcome is uncertain, usually against foes of equal or higher rank. A box can also come from training (the Danger Room, say), but after a training box the next box must come from adventuring."
+    ] },
+
+  "conditions": [
+    { "name": "Corroding", "page": 139,
+      "effect": "Affected by corrosive chemicals such as burning acids. A corroding character loses 5 Health at the end of each of their turns until they die or the condition ends. Washing with copious amounts of water can remove the chemical." },
+    { "name": "Infected", "page": 139,
+      "effect": "Infected with a disease. Airborne: the target must be within 3 spaces of the source and breathe air the source can affect. Contact: a close attack that does at least 1 damage. Once exposed, the target makes a Resilience check (no action) against the infection's TN, TN 12 unless stated. A Fantastic success gives immunity to that disease for a full day; otherwise the source may try again next turn. A character who does not breathe cannot catch an airborne infection; holding one's breath takes a standard action or reaction, then a Resilience vs. TN 10 check at the start of each turn to keep holding it. Incubation, effects, cures and duration vary by disease (a common cold: trouble on all actions from the next day; after a good night's rest, Resilience vs. TN 12 to be cured, the TN dropping by 1 each day after). While suffering from the disease, the target can infect others the same way." },
+    { "name": "Poisoned", "page": 139,
+      "effect": "At the start of each of their turns the character makes a Resilience vs. TN 18 check (no action). On a failure they lose 1 Health; on a success they are fine that turn; a Fantastic success means the poison has passed and no longer affects them. Antidotes (activated charcoal for ingested poison, antivenom for injected) or certain powers can cure it. Most characters with Healing Factor can effectively ignore poison. A poison that has not killed a character within 24 hours is eliminated." }
+  ],
+  "conditionRules": [
+    { "name": "Damage reduction against conditions", "page": 139,
+      "text": "Each level of Health damage reduction protects a character from up to 5 points of Health damage per turn from conditions such as ablaze (Sturdy 2 stops up to 10). Damage from different conditions adds up, but a condition does not stack with itself: a character cannot be more ablaze. Ablaze plus corroding is 10 damage at the end of the turn; Sturdy 1 stops 5 of it. Where it is unclear what a character is immune to, the Narrator allocates the damage." }
+  ],
+
+  "gear": [
+    { "name": "Adamantium", "kind": "material", "page": 134,
+      "effect": "An indestructible alloy; once cast it cannot be reshaped or melted, and only powers that alter matter at the molecular level can change it. Attacks against adamantium weapons cannot destroy them. Adamantium weapons ignore 1 level of damage reduction — true of earlier books' adamantium Iconic Weapons (Wolverine, Logan and Laura Kinney) and the standard from this book on. A character with both Reinforced Skeleton and Healing Factor is assumed to have an adamantium skeleton. Implanted adamantium is poisonous: if they lose Healing Factor, they make a Challenging Resilience check at the end of each week, losing 1 Resilience on a failure and dying at -4. That loss cannot be healed normally, but returns at once if Healing Factor is restored.",
+      "example": "Wolverine (Melee multiplier 5) stabs the Hulk (Sturdy 3, Health DR -3): his multiplier would drop to 2, but the claws ignore one level, so it is 3." },
+    { "name": "Anti-Telepathy Helmet", "kind": "equipment", "page": 135,
+      "effect": "The wearer cannot use any Telepathy or Telekinesis powers. It blocks the forming of a Telepathic Link, so Telepathy powers cannot be used against the wearer. The protection ends the moment it is removed.",
+      "note": "Magneto and Juggernaut wear these; the book says to add one to their earlier profiles." },
+    { "name": "Bo staff", "kind": "weapon", "page": 135, "range": "Reach +1", "bonus": "+1", "note": "Gambit's weapon." },
+    { "name": "Cerebro", "kind": "equipment", "page": 135,
+      "effect": "A room-sized telepathic amplifier used from a chair and interface helmet. The user needs a Telepathy power or Logic 2+; anyone else can use only its location function, which drains them to 1 Focus. It locates manifested, functioning mutants as Detect Supers: Mutants, with GPS-like accuracy, anywhere on Earth or the moon but not in other dimensions or universes. A telepath using it has an edge on all action checks with Telepathy powers and gains Copy Psyche if they lack it.",
+      "variants": "Portable units (the Blackbird's chair and others): Detect Supers: Mutants at its standard 25-mile range, no edges. Forge's Krakoan-era helmet: all the full device's functions except the telepathic edge. Cerebro Cradles store copied psyches for the Five's resurrections." },
+    { "name": "Krakoan flowers", "kind": "equipment", "page": 135,
+      "effect": "Gateways: paired portals that work much like Teleportal; Krakoa's consciousness (or whoever controls Krakoa) decides who may pass. Habitat: self-sustaining biomes connected to Krakoa. Human Drug I: a super-antibiotic pill; one dose eradicates all bacterial infections. Human Drug L: a daily pill extending human life by about five years. Human Drug M: a pill curing mental illness caused by chemical imbalance. No-Place: habitats disconnected from Krakoa's consciousness.",
+      "note": "Orchis later revealed the human drugs carried hidden genetic kill-switches." },
+    { "name": "Tallus", "kind": "equipment", "page": 136,
+      "effect": "An amulet holding a shard of the M'Kraan Crystal; grants Multiversal Portal. Using it takes an Ego vs. TN 10 check; on a failure it works, then stops working until repaired with a Difficult Ego check (one attempt per day). It may act on its own, moving the team and refusing to take them elsewhere until they fix what they were sent to fix (Narrator's call). It also talks to the Crystal Palace's control room. Other Talluses work like the original." }
+  ],
+
+  "vehicleRules": { "page": 136, "section": "Vehicles, pp. 136–138",
+    "rules": [
+      "Operating: if a turn, maneuver or hazard is in doubt, the operator makes an Agility check with their movement action. On a failure the Narrator decides; usually control is lost, and the operator spends a reaction (right away) or a standard action (later) on another Agility check, until they regain control or the vehicle crashes.",
+      "An aircraft without VTOL cannot engage in standard combat. VTOL craft need no runway and can hover; helicopters always have it.",
+      "Weapons: an operator fires the vehicle's weapons with their standard action and their own abilities; separately controlled mounts are fired by whoever controls them, on their own turns. Weapons listed as Elemental Control powers are paid for (Focus) by whoever fires them; other vehicle powers are paid for by the operator, and their prerequisites are ignored. Other weapons list range and damage multiplier: use the shooter's Agility and the weapon's multiplier.",
+      "Automated weapons have their own Agility, range and multiplier, make one attack each per turn, and fire together at the end of the turn. A gun listed as facing a direction covers a 180-degree arc that way.",
+      "Profiles list speed (combat speed, not flat-out racing speed), Health, Passengers (seats including the operator's; a cargo bay can carry more without restraints) and powers.",
+      "Defense: a vehicle uses its pilot's Melee and Agility defenses; unpiloted, attacks against it are TN 10.",
+      "Below half its maximum Health its speed is halved. Below 1 Health it stops working and can be repaired with time, parts and a decent shop. At negative Health equal to its maximum it is destroyed beyond repair.",
+      "When a moving vehicle stops working, the pilot makes Agility vs. TN 14: on a failure they lose all control and may crash; on a success they can still steer; on a Fantastic success it rises back to 1 Health. Ground and water vehicles lose half their current speed each turn until below 1 (brakes can stop them sooner). A winged aircraft glides at half its Flight Speed, losing altitude equal to half its Glide Speed each turn; a helicopter autorotates at a quarter of its Flight Speed, losing the same altitude. Land safely or crash.",
+      "Crash damage to passengers: the Narrator rolls d616 with a damage multiplier of the vehicle's current speed ÷ 3 (rounded up); a worn safety harness halves it; the maximum multiplier is 20. The same applies at sea and, by the falling rules, to aircraft. Anyone who can fly or otherwise get clear can leave before it crashes.",
+      "If the vehicle is destroyed, the final attack's damage applies to every occupant (each applies their own damage reduction), then it crashes with no check to keep control."
+    ],
+    "example": "Wolverine crashes a motorcycle at speed 12: multiplier 12 ÷ 3 = 4, no harness, and his Reinforced Skeleton's damage reduction brings it to 3." },
+  "vehicles": [
+    { "name": "Boat", "page": 137, "speed": 12, "mode": "Swim", "health": 80, "size": "Huge", "powers": ["Sturdy 1", "Speed Swim"] },
+    { "name": "Car", "page": 137, "speed": 20, "mode": "Run", "health": 100, "size": "Big", "powers": ["Sturdy 1", "Speed Run 1"] },
+    { "name": "Helicopter", "page": 137, "speed": 16, "mode": "Flight", "health": 100, "size": "Huge", "powers": ["Flight 2"], "vtol": true },
+    { "name": "Motorcycle", "page": 137, "speed": 24, "mode": "Run", "health": 40, "size": "Average", "powers": ["Speed Run 1"] },
+    { "name": "Plane", "page": 137, "speed": 36, "mode": "Flight", "health": 100, "size": "Gigantic", "powers": ["Flight 2"] },
+    { "name": "Blackbird", "page": 137, "speed": 36, "mode": "Flight", "health": 200, "size": "Gigantic", "passengers": 14,
+      "powers": ["Elemental Barrage (Energy)", "Elemental Blast (Energy)", "Elemental Burst (Energy)", "Elemental Protection 2 (Force) (20 points to shatter)", "Flight 2", "Invisibility"],
+      "weapons": ["Automated laser batteries: Agility 2, Range 40, Damage Multiplier x3", "Missiles: use the Elemental Control powers"],
+      "notes": ["Has VTOL capability.", "Cabin is pressurized and space-worthy.", "Weapons are all controlled by the operator.", "Onboard Cerebro tech locates mutants within 25 miles."] },
+    { "name": "E.V.A.", "page": 138, "speed": 24, "mode": "Flight", "health": 150, "dr": -1, "size": "Huge", "passengers": 10,
+      "powers": ["Elemental Barrage (Energy)", "Elemental Blast (Energy)", "Elemental Burst (Energy)", "Environmental Protection", "Flexible Bones 1", "Flight 2", "Healing Factor", "Illumination", "Shape-Shift", "Static Illusion"],
+      "weapons": ["Missiles: use the Elemental Control powers"],
+      "notes": ["Fantomex's sentient ship, linked to him telepathically at unlimited range and sharing his nervous system. He counts as its pilot at all times, even unconscious or dead."] },
+    { "name": "Marauder", "page": 138, "speed": 12, "mode": "Swim", "health": 200, "dr": -3, "size": "Gigantic", "passengers": "18+", "crew": 8,
+      "powers": ["Speed Swim", "Sturdy 3"],
+      "weapons": ["Close-In Weapon System (automated): Agility 2, Range 20, Damage Multiplier x3", "One front-facing battery of triple-mounted cannons: Range 100, Damage Multiplier x5; trouble against targets within 50 spaces", "One front-facing battery of twin-mounted guns: Range 40, Damage Multiplier x4; trouble against targets within 20 spaces", "Two rear-facing batteries of twin-mounted guns: Range 40, Damage Multiplier x4; trouble against targets within 20 spaces"],
+      "notes": ["Seven suites and four smaller quarters, plus crew quarters.", "Onboard Cerebro tech locates mutants within 25 miles."] }
+  ],
+
+  "origins": [
+    { "name": "Alien: Brood", "page": 151, "examples": "Broo, Brood Drone, Brood Queen, Empress Brood",
+      "tags": ["Alien Heritage", "Extreme Appearance", "Villainous"], "traits": ["Fearless", "Hive Mind", "Infector", "Venomous"],
+      "traitNotes": { "Infector": "Brood implantation; Queens only" }, "occupations": ["Military"],
+      "powers": ["Additional Limbs", "Flight 1", "Mighty 1", "Sturdy 1"], "powerNotes": { "Flight 1": "except for Queens" },
+      "minRank": 2, "limitation": "Unless the Brood is a Queen, the character can pick additional powers only as if they had the Special Training origin.",
+      "text": "Insectoid aliens ruled through a universe-spanning hive mind by the Empress Brood. Only Queens implant embryos. A character fully taken over by a Brood embryo gains this origin automatically, with the Extraordinary Origin trait." },
+    { "name": "Alien: Marginalian", "page": 151, "examples": "Doop",
+      "tags": ["Alien Heritage", "Extreme Appearance"], "traits": ["Weird"], "occupations": ["Outsider"],
+      "powers": ["Dimensional Portal", "Dimensional Travel", "Dimensional Travel Other", "Dimensional Travel Together", "Grow 2", "Healing Factor", "Levitation", "Shrink 2", "Sturdy 2", "Uncanny 2"],
+      "minRank": 3, "text": "Asexual, legless beings from Marginalia, a space between universes, who get around by levitation." },
+    { "name": "Alien: Technarch", "page": 151, "examples": "Warlock, Magus",
+      "tags": ["A.I.", "Alien Heritage", "Extreme Appearance", "Powerful"], "traits": ["Enduring Constitution", "Fresh Eyes", "Infector"],
+      "traitNotes": { "Infector": "Transmode virus" }, "occupations": ["Outsider"],
+      "powers": ["Brain Drain", "Disguise", "Environmental Protection", "Extended Reach 1", "Flexible Bones 1", "Leech Life", "Shape-Shift"],
+      "minRank": 3, "text": "Artificially intelligent techno-organic aliens who spread the Transmode virus." },
+    { "name": "Monstrous: Mummudrai", "page": 152, "examples": "Cassandra Nova",
+      "traits": ["Monster"], "powers": ["DNA Manipulation"], "powerNotes": { "DNA Manipulation": "a narrative power" },
+      "text": "An evil twin spirit from the Astral Plane that every fetus must defeat in the womb; the few that survive can copy DNA and fashion bodies for themselves." },
+    { "name": "Mutant", "page": 152, "updates": "core", "examples": "Cyclops, Jean Grey, Namor, Professor X, Storm, Wolverine (Logan)",
+      "tags": ["Hounded", "X-Gene"], "suggestedTags": ["Arakkii", "Krakoan"],
+      "text": "Homo superior, with a latent X-Gene that grants powers, often triggered at adolescence. This updates the core origin: Krakoan citizenship is no longer automatic, so Krakoan is only a suggested tag, as is Arakkii (p. 150)." },
+    { "name": "Mutant: Artificial", "page": 152, "examples": "Deadpool, Mister Sinister, Quicksilver, Scarlet Witch",
+      "tags": ["Hounded", "Mutant Associate"],
+      "text": "Powers from DNA manipulation or an inherent condition that passes for a mutation; the character believes, or long believed, they were a mutant, but has no X-Gene." },
+    { "name": "Mutant: External", "page": 152, "examples": "Apocalypse, Selene",
+      "tags": ["Externally Immortal", "Hounded", "X-Gene"], "traits": ["External Awareness"],
+      "text": "A rare, immortal subspecies of mutant; about a thousand years ago the Externals formed the High Lords." }
+  ],
+  "originRules": { "page": 150, "text": "All the new origins are subsets of core origins. A character can switch to a new origin that fits better, swapping the old origin's traits, tags and so on for the new one's. Powers granted by an origin count against the character's total number of powers; unless restricted, they can add other powers up to their regular allotment (p. 151)." },
+
+  "rules": [
+    { "id": "mutant-reputation", "title": "Mutant Reputation", "page": 131, "kind": "optional",
+      "points": [
+        "Applies when a character tries to influence or persuade someone who does not know them personally, and usually only when that person knows or strongly suspects the character is a mutant.",
+        "Five levels, applied to the Ego check: Beloved (double edge; cheering crowds, autographs, mobs of admirers), Liked (edge), Neutral (no effect), Feared (trouble; people cross the street), Hated (double trouble; people may attack, angry mobs may form).",
+        "These stack with other effects; edges from other sources can cancel the trouble.",
+        "After an adventure the Narrator asks whether news gets out and what it does: a world-saving act broadcast live might raise reputation two steps; an act that looks threatening can drop it, since reputation follows appearances, not facts.",
+        "Government (p. 132): legal sanction raises a character's reputation one level; being outlawed lowers it one. In a mutant nation (Utopia, Genosha, Krakoa while intact) mutants are Beloved."
+      ],
+      "example": "Wolverine, with mutants Feared, rolls with trouble to keep a woman from screaming: his 14 becomes a 10 on the reroll, and she screams." },
+    { "id": "mental-duels", "title": "Mental Duels", "page": 139, "kind": "rule",
+      "points": [
+        "Requires a telepathic connection (Telepathic Link, Telepathic Network or similar); distance does not matter.",
+        "Usually by consent. To force one, use Telepathic Link with a Logic check with trouble against the target's Vigilance defense: on a failure, no further attempt today; on a success, they are linked for one round in which the duel begins; on a Fantastic success, the target cannot break the link for the rest of the day.",
+        "Duelists are committed: they leave their bodies, perceive nothing of the real world and cannot protect themselves physically (p. 140).",
+        "If a duelist takes Health damage, they make a Vigilance check against a TN equal to the damage; on a failure they are thrown out of the duel and any foe may make one last attack against them as a reaction.",
+        "The battlefield is a mindscape on the Astral Plane, each side shaped by its owner; the winning side looms over the other and finally swallows it. Witnesses appear only as ghostly forms (p. 141).",
+        "The duel runs until one side gives up or is demoralized. Ranges mean nothing. Work normally: Mental Shelter, Mind Interrogation, Mind Reading, Telepathic Blast, Uncanny 1–4. Do not work: Cloak, Cloak Group, Fool, Grand Fool, Grand Mirage, Mirage, and Mental Punch.",
+        "Every duelist can use Telepathic Blast, even without the power or its prerequisites.",
+        "Disengaging: a standard action and a Vigilance check against each opponent's Vigilance defense; beat them all to leave, or try again next round. Foes may make one last attack as a reaction. A duelist can instead concede; honorable foes let them go.",
+        "A demoralized duelist loses. The victor can let them concede, or use Command, Domination, Edit Memory, Memory Blip, Orders or Telepathic Possession on them with an edge. The defeated can try to disengage at the start of each of their turns."
+      ],
+      "example": "Havok's blast does 12 damage to Jean Grey mid-duel: she makes Vigilance vs. TN 12 to stay in." },
+    { "id": "danger-room", "title": "The Danger Room", "page": 141, "kind": "rule",
+      "points": [
+        "Settings to adjust: danger level 1–6 (matching ranks), setting (or none), battle mode (p. 142).",
+        "Uses for an adventure: regular training (Getting Schooled), real danger (safeties hacked), someone trapped inside, keeping a prisoner busy, an escape room (p. 143).",
+        "Someone unaware of the room can see through it like an Illusion: Logic vs. TN 16; telling others gives them an edge on the same check; a Fantastic success sees through it fully, though the illusions last until the room is shut off.",
+        "Random danger: each obstacle's TN is Challenging for the character's rank (Rank 1: 11 … Rank 6: 16), moved by the adjective table (Trivial -6, Easy -4, Routine -2, Challenging 0, Difficult +2, Ridiculous +4, Absurd +6).",
+        "Victory mode: overcome (number of characters × highest rank) dangers, doubled or tripled for extended sessions. Endless mode: fight until everyone is unconscious or demoralized; the room keeps a leaderboard.",
+        "Random setting, d6 (p. 144): 1 the Arena, Krakoa; 2 Central Park, New York City; 3 Lowtown, Madripoor; 4 Circle Perilous, Arakko; 5 Utopia; 6 Genosha (Challenging TN or below) or Necrosha (Difficult or above).",
+        "Roll a threat per character at the start and each round; a character is defeated when unconscious or demoralized. The room's attacks use the danger level as their rank and ability score (level 4: +4 to the roll, damage dM×4+4).",
+        "Threats, d6: 1 missile (Agility attack; dodge for trouble, or skulk behind someone); 2 hydraulic press (close attack; dodge, or a reaction to stop it with a Melee check vs. TN 12 + danger level for no damage); 3 tangling net (Agility attack; grabbed on a success, also pinned on a Fantastic); 4 close attack and 5 ranged attack by a holographic minion (Health 10 × danger level, Run Speed 5, appears adjacent or 10 spaces away); 6 environment change.",
+        "Environment, modern d6: 1 none; 2 fog blocks sight beyond 10 spaces; 3 storm halves ranges and speeds; 4 wind gives ranged attacks trouble, no flying or swinglining; 5 kaleidoscopic flashing doubles power Focus costs; 6 lights out, characters blinded. Classic d6: 1 none; 2 roof lowers, no flying; 3 walls close in, close attacks have trouble; 4 giant fan, ranged attacks have trouble; 5 sonic disruption doubles Focus costs; 6 lights out. Only the last environment rolled in a turn applies."
+      ] },
+    { "id": "mgh", "title": "Mutant Growth Hormone", "page": 145, "kind": "rule",
+      "points": [
+        "A dose lasts one day and raises the character 1 rank: 5 ability points, four powers, +1 to damage multipliers, and +1 Karma if they have the Heroic tag.",
+        "Instead of a new trait they gain Berserker; if they already have it, they have trouble on Ego checks made for Berserker.",
+        "Unless the character knows the source, the Narrator spends the points and picks; later doses from the same source do the same thing.",
+        "All gains vanish after 24 hours.",
+        "Addiction: on each dose, a Resilience check vs. TN 5 + consecutive days taken; failure means addiction. An addict 24 hours without a dose is in withdrawal (trouble on all actions). Each full day without, Resilience vs. TN 15 − days without; success ends the addiction (p. 146).",
+        "Illegal in the United States and most nations."
+      ] },
+    { "id": "cures", "title": "Anti-mutant \"cures\"", "page": 145, "kind": "rule",
+      "points": [
+        "A mutant who loses X-Gene powers loses the Mutant origin and its tags. With another origin, they keep powers that origin allows; otherwise their origin becomes Special Training.",
+        "With only Special Training, they keep only powers from Martial Arts, Melee Weapons, Ranged Weapons, Shield Bearer and Tactics, plus Basic powers a regular human could have (p. 146).",
+        "Regaining powers by another route means picking a new origin and powers, possibly the same powers (a High Tech: Battle Suit giving them back, with Tech Reliance). Regaining the Mutant origin restores everything.",
+        "Hope Serum: one shot permanently removes X-Gene powers; the pill form must be taken twice a day or wears off after eighteen hours.",
+        "X-Cise: Vigilance drops to 0 and the character loses every power whose duration is not permanent, except powers a Special Training character could have. Each month, Vigilance vs. TN 12: a success restores 1 Vigilance, a Fantastic success restores the powers too; no more checks once all Vigilance is back. Healing Factor restores 1 Vigilance a day, and all powers on full recovery.",
+        "Background: Decimation (about 200 mutants kept their powers), the Legacy virus (fatal, sometimes unleashing powers)."
+      ] },
+    { "id": "brood-implantation", "title": "Brood implantation", "page": 148, "kind": "infection",
+      "points": [
+        "The embryo (Resilience 0) can take over the host with a Resilience check against the host's Resilience defense, with an edge if the host is asleep; success gives an hour of control, renewed by another check; on a failure the host wakes wherever they are.",
+        "The host remembers nothing of it and recovers no Health or Focus while controlled.",
+        "Cure: a host with Healing Factor can, after the embryo fails a takeover, make a Resilience check; on a success it can be removed with a close attack vs. TN 10 that does at least 1 damage. Exorcism also kills and removes it (p. 149).",
+        "It matures in three to seven days, effectively killing the host; the Brood inherits any mutant powers. Embryos are part of the hive through the Queen's Telepathic Network."
+      ] },
+    { "id": "horsemen", "title": "The Horsemen of Apocalypse", "page": 149, "kind": "possession",
+      "points": [
+        "Apocalypse uses a Celestial Seed on a captive: an Ego check with trouble against their Ego defense, retried daily.",
+        "A new Horseman gains a rank (unless Rank 6), picking new powers from existing sets; loses Heroic and gains Villainous; follows Apocalypse (Narrator control, or the player plays along).",
+        "Forced into a morally repugnant act, a Challenging Ego check frees them; within a day they lose the gained rank and its benefits, and the seed's persona disappears."
+      ] },
+    { "id": "sinister", "title": "Mister Sinister's influence", "page": 149, "kind": "possession",
+      "points": [
+        "Any mutant resurrected on Krakoa might carry it (Professor X certainly does).",
+        "Sinister makes an Ego check against the character's Ego defense; on a success he controls them for the next hour and can wipe the memory with Memory Blip; on a failure they may never know.",
+        "A mutant-DNA genius (Forge) or DNA Manipulation (Cassandra Nova) can restore the DNA."
+      ] },
+    { "id": "phoenix", "title": "The Phoenix Force", "page": 149, "kind": "possession",
+      "points": [
+        "A bonded character gains Berserker free and becomes Rank 6. New power picks go first to Flight 2 and Environmental Protection, then five from Elemental Control (Fire), the rest from their sets. Already Rank 6: five picks, Flight 2 and Environmental Protection first, the rest from Elemental Control (Fire) (p. 150).",
+        "Drawing the Force's full power with less than selfless motives makes them the Dark Phoenix: Rank X, under Narrator control. When compelled to something horrifying, Ego vs. TN 20: success gives a moment of control (enough to arrange their death, which frees them); a Fantastic success restores control.",
+        "With selfless motives they may spend all its power; it then leaves to be reborn as a Phoenix Egg.",
+        "A fragment grants the regular powers but no Rank X; defeating another fragment-holder absorbs theirs, and all the fragments together restore Rank X. A fragment can be spent on one altruistic Rank X act."
+      ] },
+    { "id": "transmode", "title": "Transmode virus", "page": 150, "kind": "infection",
+      "points": [
+        "The infected gain Healing Factor, Shape-Shift (infected parts) and Understand Code free.",
+        "Each day, Resilience vs. TN 12: success keeps it dormant; the first failure infects a limb, the second everything but the head, the third takes them over completely and they join the Phalanx (Narrator control).",
+        "Cure-All does not affect it; other cures are the Narrator's call.",
+        "A Rank 4+ character with Telekinetic Manipulation can hold the Techno-Organic variant in check, as Cable does, but cannot use that power for anything else meanwhile."
+      ] },
+    { "id": "power-notes", "title": "Notes on power sets", "page": 154, "kind": "powers",
+      "points": [
+        "Elemental Control gains two elements: Chemical (the target is corroding) and Toxin (the target is poisoned). Each element is its own power set, so the same power in two elements is two powers.",
+        "Luck (p. 155): edges from the same factor do not stack, so a character can have only one edge from a Luck power at a time, whoever's powers they are.",
+        "Resize (p. 155): Flight Speed does not change with size. Growing into occupied spaces: little or smaller characters stay put; average or larger are shoved to the nearest adjacent space; against something immovable the grower shifts instead. Crushing someone this way is an Agility check against their Agility defense, as if throwing oneself at them: a failure damages the attacker, a success damages both.",
+        "Sixth Sense (p. 155): the Narrator and player should pass this information secretly; the character decides what to reveal; visions show only the most likely future.",
+        "Telekinesis (p. 156): use the core carrying and lifting rules with Logic checks in place of Melee, and count one size bigger per level of Brilliance, as Mighty does physically.",
+        "Translation (p. 156): a failed translation can be retried after a day or after a full hour of dedicated study."
+      ] },
+    { "id": "random-encounters", "title": "Random Encounters", "page": 170, "kind": "narrator",
+      "points": [
+        "Check during lulls — travel, rest, sightseeing — as often as the situation suggests (once a day on a highway; once an hour in Manhattan's sewers on Halloween).",
+        "Roll d616 against TN 13 by default; lower is likelier (noon in Manhattan in secret identities, 15; Madripoor's alleys at night, 9). On a success, read the Marvel die on the location's table.",
+        "Tables (p. 171) for Krakoa, New York City and a mutant school, each Marvel die 1 (M) to 6."
+      ] },
+    { "id": "reliances", "title": "Reliances", "page": 173, "kind": "rule",
+      "points": [
+        "A reliance trait (Tech Reliance, or the new Magic Item Reliance) often covers only some of a character's powers; the player should say which.",
+        "Profiles from this book on mark each affected power, or a whole power set, with a symbol for its reliance."
+      ] }
+  ],
+
+  "profileNotes": [
+    { "ids": ["magneto", "juggernaut"], "page": 135, "title": "Anti-telepathy helmet",
+      "text": "The X-Men Expansion adds an anti-telepathy helmet to this profile. While it is worn, the wearer cannot use Telepathy or Telekinesis powers, no Telepathic Link can form with them, and so Telepathy powers cannot be used against them. Removing it ends the protection." },
+    { "ids": ["wolverine-logan", "wolverine-laura-kinney"], "page": 134, "title": "Adamantium",
+      "text": "The X-Men Expansion makes it the rule for adamantium Iconic Weapons in earlier books: they ignore 1 level of damage reduction and cannot be destroyed by attacks. Against the Hulk's Sturdy 3, Logan's Melee multiplier of 5 drops to 3, not 2." }
+  ],
+
+  "bullpenChecks": [
+    { "table": "SCHOOLING_REWARDS", "verdict": "contradicted", "page": 133,
+      "note": "The book's chart is 5 Ability point, 4 Power, 1 Trait, checked in any order; the rank-up comes after the tenth box. The Bullpen has 4 ability boxes, a fixed order and a tenth box that is the rank-up, so a schooled character would rank up one ability point short." },
+    { "table": "NAMED (X-Men books' 7 maneuvers)", "verdict": "confirmed, abridged", "page": 130,
+      "note": "All seven confirmed. The Bullpen trims Need a Hand, Bub? (the second mission), Outta Here!, Instant Comeback (the era note) and drops the rule that the team must meet the level and list the maneuver on the sheet." },
+    { "table": "_CONDITIONS", "verdict": "short", "page": 139,
+      "note": "Poisoned is defined (Resilience vs. TN 18 each turn, 1 Health on a failure; the Bullpen's 'damage and/or penalties' is wrong). Corroding and Infected are missing from the Bullpen's chips. The damage-reduction-against-conditions rule is missing." },
+    { "table": "hqVehicleTemplates", "verdict": "confirmed", "page": 137,
+      "note": "The five basic vehicles match the book's speeds, Health, sizes and powers. The Bullpen's passenger counts (and a VTOL flag only on the helicopter) are not printed in the Basic Vehicles table. The Blackbird, E.V.A. and the Marauder are not in the Bullpen." },
+    { "table": "hqCommonWeaponsData", "verdict": "missing row", "page": 135, "note": "The bo staff (Reach +1, +1) is not there." },
+    { "table": "ITEM_SPECIFIC_POWERS.Adamantium", "verdict": "partly confirmed", "page": 134,
+      "note": "Ignoring 1 level of DR and being indestructible are the X-Men book's. 'Must be Unattached unless user has Healing Factor' is not in this book; check the Avengers Expansion's item rules." },
+    { "table": "originsData (6 X-Men origins)", "verdict": "short", "page": 151,
+      "note": "Grants match. Missing: minimum ranks (Brood 2, Marginalian 3, Technarch 3), the Brood's power limitation and 'Flight 1 except for Queens', the Infector diseases, Mutant's suggested Arakkii/Krakoan tags, and the rule that granted powers count against the allotment." },
+    { "table": "ELEMENT_TYPES", "verdict": "missing rows", "page": 154, "note": "Chemical (corroding) and Toxin (poisoned) are not there." },
+    { "table": "powerRankReqs / powerPrereqs (X-Men powers)", "verdict": "contradicted twice", "page": 166,
+      "note": "Understand Code and Understand Unusual Communication have no rank prerequisite in the book (Rank 1); the Bullpen says Rank 2. Fixed: the books' printed prerequisites now win for every power (189 changes, mostly core)." }
+  ]
+}

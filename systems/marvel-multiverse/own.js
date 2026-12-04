@@ -177,6 +177,13 @@ function mmrEffective(ch) {
     eff[k] = (eff[k] || []).filter(n => !out[String(n).toLowerCase()]);
     (add[k] || []).forEach(n => { if (eff[k].indexOf(n) < 0) eff[k].push(n); });
   });
+  // Items by the same rule: a battle suit worn as a loadout is that loadout's own item
+  // (items.js mmrItemToLoadout), so taking the suit off takes it away.
+  if ((rm.items || []).length || (add.items || []).length) {
+    const out = {};
+    (rm.items || []).forEach(n => { out[String(n).toLowerCase()] = 1; });
+    eff.items = (eff.items || []).filter(it => !out[String(it.name).toLowerCase()]).concat(JSON.parse(JSON.stringify(add.items || [])));
+  }
   Object.keys(lo.set || {}).forEach(k => {
     const v = lo.set[k];
     if (k === 'abilities' || k === 'damage') {
@@ -455,6 +462,8 @@ function mmrLoadoutDelta(ch, lo) {
   (((lo.remove || {}).powers) || []).forEach(n => out.push({ how: 'remove', what: 'Power', text: n }));
   (((lo.remove || {}).traits) || []).forEach(n => out.push({ how: 'remove', what: 'Trait', text: n }));
   (((lo.remove || {}).tags) || []).forEach(n => out.push({ how: 'remove', what: 'Tag', text: n }));
+  (((lo.add || {}).items) || []).forEach(it => out.push({ how: 'add', what: it.kind || 'Item', text: it.name }));
+  (((lo.remove || {}).items) || []).forEach(n => out.push({ how: 'remove', what: 'Item', text: n }));
   Object.keys(lo.set || {}).forEach(k => {
     const v = lo.set[k];
     if (k === 'abilities' || k === 'damage') {
@@ -569,11 +578,30 @@ function mmrLegalityReport(eff) {
     const t = mmrTierOf(r.name);
     top[t.base] = Math.max(top[t.base] || 0, t.n);
   });
+  // What an item in hand grants counts toward a prerequisite (but its own powers need none,
+  // Avengers p. 107). A LOST item grants nothing, which is how losing Mjolnir shows up here
+  // as the powers that stop working.
+  (typeof mmrItemGrants === 'function' ? mmrItemGrants(eff) : []).forEach(n => {
+    const r = mmrPowerRule(n);
+    if (!r || !r.rule) return;
+    const t = mmrTierOf(r.name);
+    top[t.base] = Math.max(top[t.base] || 0, t.n);
+  });
+  // The books print a prerequisite as a power, "Grow 2 or Shrink 2", a tag (every
+  // Sorcerous spell needs the Sorcerous tag) or an origin (Power Cosmic), and a rank.
+  const lower = l => l.map(x => String(x).toLowerCase());
+  const tagL = lower(tags), traitL = lower(traits), originL = String(eff.origin || '').toLowerCase();
+  const holds = q => {
+    if (/\borigin$/i.test(q)) return originL.indexOf(q.replace(/\s*origin$/i, '').toLowerCase()) >= 0;
+    if (tagL.indexOf(q.toLowerCase()) >= 0 || traitL.indexOf(q.toLowerCase()) >= 0) return true;
+    const t = mmrTierOf(q);
+    return top[t.base] !== undefined && top[t.base] >= t.n;
+  };
   Object.keys(known).forEach(n => {
     (known[n].prereqs || []).forEach(q => {
-      const t = mmrTierOf(q);
-      if (top[t.base] === undefined || top[t.base] < t.n) say(n, 'needs ' + q + ', which is not on this sheet.');
+      if (!q.split(/\s+or\s+/).some(holds)) say(n, 'needs ' + q + ', which is not on this sheet.');
     });
+    if (known[n].rank && eff.rank && known[n].rank > eff.rank) say(n, 'is a Rank ' + known[n].rank + ' power, above Rank ' + eff.rank + '.');
   });
   traits.forEach(n => {
     const r = (typeof mmrTraitRule === 'function') ? mmrTraitRule(n) : null;
@@ -582,6 +610,11 @@ function mmrLegalityReport(eff) {
   tags.forEach(n => {
     const r = (typeof mmrTagRule === 'function') ? mmrTagRule(n) : null;
     if (!r || !r.rule) say('Tag', '"' + n + '" is not a tag the Core Rulebook describes.');
+  });
+  // Each item against the Avengers Expansion's building and owning rules.
+  if (typeof mmrItemChecks === 'function') (eff.items || []).forEach(it => {
+    if (it.lost) { say(it.name || 'Item', 'is lost: its powers are gone until it is back.'); return; }
+    mmrItemChecks(it, eff).forEach(t => say(it.name || 'Item', t));
   });
   return out;
 }
