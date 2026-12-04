@@ -297,7 +297,7 @@ function mmrWardrobeMissing(ch) {
   if (!ch || typeof mmrProfileSuits !== 'function') return [];
   const have = n => mmrLoadouts(ch).some(l => ((l.add && l.add.items) || []).some(x => x && x.name === n))
     || ((ch.sheet && ch.sheet.items) || []).some(x => x && x.name === n);
-  return mmrProfileSuits(ch.profile).filter(it => !have(it.name));
+  return mmrProfileSuits(mmrWardrobeOwner(ch)).filter(it => !have(it.name));
 }
 function mmrWardrobeAdd() {
   const ch = S && S.char;

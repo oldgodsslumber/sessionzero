@@ -883,7 +883,7 @@ function check(name, fn) {
   // reaches past mmrEffective() shows the base value while an armor is on, and that is
   // the whole bug class this milestone can introduce.
   check('[own] the book is frozen, and a write to it does not stick', () => {
-    const r = ev("(function(){var p=mmrProfile('iron-man-tony-stark');var was=[p.health,p.traits.length];"
+    const r = ev("(function(){var p=mmrProfile('sunspot');var was=[p.health,p.traits.length];"
       + "try{p.health=1;}catch(e){}try{p.traits.push('Made Up');}catch(e){}"
       + "try{p.abilities.melee.score=99;}catch(e){}"
       + "return [p.health===was[0],p.traits.length===was[1],p.abilities.melee.score!==99,"
@@ -891,26 +891,26 @@ function check(name, fn) {
     return r.every(Boolean) || 'health/traits/abilities/frozen = ' + JSON.stringify(r);
   });
 
-  playFromOfficial('Iron Man (Tony Stark)');
+  playFromOfficial('Sunspot');
   check('[own] playing one copies it: the sheet is the save\'s own data', () => {
-    const r = ev("(function(){var c=S.char;var p=mmrProfile('iron-man-tony-stark');"
+    const r = ev("(function(){var c=S.char;var p=mmrProfile('sunspot');"
       + "return [!!c.sheet,c.sheet!==p,c.sheet.health===p.health,c.sheet.abilities!==p.abilities,"
-      + "!!c.profileFields,c.activeLoadout==='base',c.profile==='iron-man-tony-stark'];})()");
+      + "!!c.profileFields,c.activeLoadout==='base',c.profile==='sunspot'];})()");
     return r.every(Boolean) || JSON.stringify(r);
   });
   check('[own] an edit reaches the save and never the book', () => {
     ev("mmrOwnSet('health',123);mmrOwnSet('realName','ZZBASE');mmrOwnAbilitySet('melee','score',4);"
       + "mmrOwnDamageSet('melee','mult',9);mmrOwnSpeedsSet('Run 7, Fly 20');mmrOwnSet('history','ZZHIST')");
-    const r = ev("(function(){var c=S.char,p=mmrProfile('iron-man-tony-stark');return ["
+    const r = ev("(function(){var c=S.char,p=mmrProfile('sunspot');return ["
       + "c.sheet.health===123,c.sheet.realName==='ZZBASE',c.sheet.abilities.melee.score===4,"
       + "c.sheet.damage.melee.mult===9,c.sheet.speeds.fly===20,c.sheet.history==='ZZHIST',"
-      + "p.health===90,p.realName==='Anthony \"Tony\" Stark',p.abilities.melee.score===3,"
+      + "p.health===90,p.realName==='Roberto \"Bobby\" Da Costa',p.abilities.melee.score===3,"
       + "c.blocks.abilities.melee===4];})()");
     return r.every(Boolean) || JSON.stringify(r);
   });
   check('[own] Defense and Check are trained, so changing a score does not move them', () => {
     // §2: they cannot be derived. The legality report is what mentions the disagreement.
-    const r = ev("(function(){var a=S.char.sheet.abilities.melee,p=mmrProfile('iron-man-tony-stark');"
+    const r = ev("(function(){var a=S.char.sheet.abilities.melee,p=mmrProfile('sunspot');"
       + "return [a.score===4,a.def===p.abilities.melee.def,a.check===p.abilities.melee.check];})()");
     return r.every(Boolean) || JSON.stringify(r);
   });
@@ -932,8 +932,8 @@ function check(name, fn) {
     return r.every(Boolean) || JSON.stringify(r);
   });
   check('[own] and the book is still the book in a fresh window', () =>
-    (back.eval("mmrProfile('iron-man-tony-stark').health") === 90
-      && back.eval("mmrProfile('iron-man-tony-stark').realName") === 'Anthony "Tony" Stark')
+    (back.eval("mmrProfile('sunspot').health") === 90
+      && back.eval("mmrProfile('sunspot').realName") === 'Roberto "Bobby" Da Costa')
     || 'the saved edits came back as the catalogue');
 
   // ─── the armor ─────────────────────────────────────────────────────────────
@@ -1080,14 +1080,14 @@ function check(name, fn) {
     press(tab('Official'));
     // Opened outright rather than by pressing: the card may already be open from Play
     // as Hero, and a press would close it.
-    ev("_mmrOfficialQuery='Iron Man';_mmrOfficialKind='';_mmrOfficialOpen={'iron-man-tony-stark':true};mmrRepaintOfficial()");
+    ev("_mmrOfficialQuery='Sunspot';_mmrOfficialKind='';_mmrOfficialOpen={'sunspot':true};mmrRepaintOfficial()");
     const t = list().textContent;
     if (t.indexOf('ZZBASE') >= 0 || t.indexOf('ZZSUIT') >= 0) return 'a save\'s edits leaked into the book';
-    return (t.indexOf('Tony Stark') >= 0 && /Discipline 1/.test(t)) || t.slice(0, 160);
+    return (t.indexOf('Da Costa') >= 0 && /Discipline 1/.test(t)) || t.slice(0, 160);
   });
   check('[own] the roster mirror carries the edits, with nothing undefined', () => {
     ev("syncHeroToRoster();save()");
-    const row = ev("S.npcs.filter(function(n){return n.fromHero&&n.profile==='iron-man-tony-stark'})[0]");
+    const row = ev("S.npcs.filter(function(n){return n.fromHero&&n.profile==='sunspot'})[0]");
     if (!row) return 'no mirror';
     if (row.health !== 999) return 'health ' + row.health + ' — the mirror read the book';
     const bad = Object.keys(row).filter(k => row[k] === undefined);
@@ -1417,7 +1417,39 @@ function check(name, fn) {
     return ((suits.match(/In it, Tony Stark is Rank/g) || []).length === 4 && found && /pp\. 116-118/.test(note) && /Hulkbuster/.test(note))
       || JSON.stringify({ suits: suits.length, found, note: note.length });
   });
+  // The Core Rulebook's Iron Man (p. 189) is Tony in the Standard Armor with the armour's powers
+  // printed as his own: a copy splits, so they show once, on the suit, and never bare.
+  const powerCount = () => [...idoc.querySelectorAll('#hero-sheet .mmr-card')].map(c => (c.textContent.match(/Elemental Push/g) || []).length).filter(Boolean);
+  check('[suits] a new Core Iron Man opens in the Standard Armor, its powers on the suit alone', () => {
+    ev("mmrPlayProfile('iron-man-tony-stark');_sysEdit=false;showTab('hero');renderHero()");
+    const r = ev(`(function(){var c=S.char,b=c.sheet,e=mmrEffective(c),p=mmrProfile('iron-man-tony-stark');return JSON.stringify([
+      (mmrActiveLoadout(c)||{}).name,b.rank,b.powers.map(function(x){return x.name}).join(','),
+      JSON.stringify([e.rank,e.health,e.focus,e.karma,e.abilities,e.damage])===JSON.stringify([p.rank,p.health,p.focus,p.karma,p.abilities,p.damage]),
+      c.loadouts.length])})()`);
+    const counts = JSON.stringify(powerCount());
+    return (r === JSON.stringify(["Iron Man's Standard Armor", 2, 'Brilliance 2,Combat Trickery,Discipline 1,Slow-Motion Dodge', true, 4]) && counts === '[1]') || r + ' ' + counts;
+  });
+  check('[suits] taking the Standard Armor off leaves Tony without its powers', () => {
+    ev("mmrLoadoutActivate('base');renderHero()");
+    const r = ev("JSON.stringify([mmrEffective(S.char).rank,mmrEffective(S.char).powers.some(function(x){return /Elemental|Flight/.test(x.name)})])");
+    return (r === '[2,false]' && powerCount().length === 0) || r + ' ' + JSON.stringify(powerCount());
+  });
+  check('[suits] an older Core copy wearing the armour splits once, keeping what the player changed', () => {
+    const r = ev(`(function(){var p=mmrProfile('iron-man-tony-stark'),c=S.char;c.sheet=mmrSheetFromProfile(p);c.loadouts=[];c.activeLoadout='base';delete c.suitSplit;
+      c.sheet.history='ZZMINE';c.sheet.powers.push({set:'Basic',name:'Sturdy 1'});c.sheet.abilities.logic={score:7,def:17,check:7};
+      var it=mmrItemCopy(mmrCatalogItem("Iron Man's Standard Armor"),c);it.held='owned';it.note='ZZNOTE';c.sheet.items=[it];
+      var b=mmrOwnSheet(c),lo=mmrActiveLoadout(c),again=mmrSplitInSuit(c);
+      return JSON.stringify([lo&&lo.name,lo&&lo.add.items[0].note,(b.items||[]).length,b.history,b.powers.some(function(x){return x.name==='Sturdy 1'}),
+        b.powers.some(function(x){return x.name==='Elemental Push'}),b.abilities.logic.score,b.abilities.melee.score,again,c.loadouts.length])})()`);
+    ev('renderHero()');
+    return (r === JSON.stringify(["Iron Man's Standard Armor", 'ZZNOTE', 0, 'ZZMINE', true, false, 7, 1, false, 4]) && JSON.stringify(powerCount()) === '[1]') || r;
+  });
+  check('[suits] the Avengers in-suit cards, which print the suit in a box, stay as printed', () => {
+    const r = ev("(function(){var c=mmrCharFromProfile(mmrProfile('iron-man-hulkbuster-armor'));return JSON.stringify([!!c.suitSplit,c.sheet.items.length,c.sheet.rank,c.loadouts.length])})()");
+    return r === '[false,1,6,0]' || r;
+  });
   check('[suits] an older Tony copy, made before the suits came with him, is offered them once', () => {
+    ev("mmrPlayProfile('tony-stark');_sysEdit=false;showTab('hero')");
     ev("S.char.loadouts=[];S.char.activeLoadout='base';renderHero()");
     const btn = [...idoc.querySelectorAll('#hero-sheet button')].filter(b => b.textContent.trim() === 'Add them as loadouts')[0];
     if (btn) btn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));

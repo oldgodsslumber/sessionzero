@@ -603,7 +603,7 @@ function mmrSuitLoadout(ch, base, it) {
   lo.add.items = [it];
   const src = mmrCatalogItem(it.name);
   const w = src && src.wearer;
-  if (w && ch && ch.profile && w.profile === ch.profile) mmrSuitSet(base, lo, w);
+  if (w && ch && ch.profile && w.profile === mmrWardrobeOwner(ch)) mmrSuitSet(base, lo, w);
   // The reliance its origin brings: Magic Item Reliance for Doom's armour, Tech for Tony's.
   const rel = (it.held || 'owned') === 'owned' ? (mmrItemReliance(it.origin) || (it.origin ? '' : 'Tech Reliance')) : '';
   if (rel && !(base.traits || []).some(t => String(t).toLowerCase() === rel.toLowerCase())) lo.add.traits.push(rel);
@@ -623,7 +623,7 @@ function mmrProfileSuits(profileId) {
 function mmrGiveWardrobe(ch) {
   const base = ch && ch.sheet;
   if (!base) return;
-  const suits = mmrProfileSuits(ch.profile);
+  const suits = mmrProfileSuits(mmrWardrobeOwner(ch));
   if (!suits.length) return;
   ch.loadouts = ch.loadouts || [];
   suits.forEach(src => {
@@ -633,6 +633,91 @@ function mmrGiveWardrobe(ch) {
     ch.loadouts.push(mmrSuitLoadout(ch, base, it));
   });
   ch.activeLoadout = 'base';
+}
+// The suit a profile is printed wearing: the Core Rulebook's Iron Man (p. 189) is Tony in
+// the Standard Armor, the Avengers Expansion's Hulkbuster and Mysterium cards likewise. Null
+// for everyone else.
+let _mmrInSuit = null;
+function mmrInSuitOf(profileId) {
+  if (!profileId || typeof MMR_ITEMS === 'undefined') return null;
+  if (!_mmrInSuit) {
+    _mmrInSuit = {};
+    Object.keys(MMR_ITEMS).forEach(k => { const w = MMR_ITEMS[k].wearer; if (w && w.asProfile) _mmrInSuit[w.asProfile] = k; });
+  }
+  const n = _mmrInSuit[profileId];
+  return n ? mmrCatalogItem(n) : null;
+}
+// The person a copy is, out of any armour: Tony Stark for every Iron Man card.
+function mmrSuitOwnerOf(profileId) {
+  const s = mmrInSuitOf(profileId);
+  return s ? s.wearer.profile : profileId;
+}
+// Whose suits a copy wears: Tony's, for a split Core Iron Man; its own profile otherwise.
+function mmrWardrobeOwner(ch) {
+  return ch && ch.suitSplit ? mmrSuitOwnerOf(ch.profile) : (ch && ch.profile);
+}
+// The Core Rulebook's Iron Man printed his armour's powers as his own, so the suit, once added,
+// showed them twice, and without it he had them bare. Split it the way the Avengers Expansion
+// does: the base sheet becomes the man out of the armour (the out-of-suit card's numbers, the
+// in-suit card's own powers, traits and tags taken off), the suit a loadout carrying the
+// in-suit card's numbers, and the rest of his wardrobe beside it. What the player changed
+// stays: a number moves only where it still reads as printed. Runs once (ch.suitSplit).
+function mmrSplitInSuit(ch) {
+  const base = ch && ch.sheet;
+  if (!base || ch.suitSplit) return false;
+  const suit = mmrInSuitOf(ch.profile);
+  const asP = suit && typeof mmrProfile === 'function' ? mmrProfile(ch.profile) : null;
+  const outP = suit && typeof mmrProfile === 'function' ? mmrProfile(suit.wearer.profile) : null;
+  if (!asP || !outP) return false;
+  // Only a card that folded the suit's powers into its own list needs it. The Avengers
+  // Expansion's Hulkbuster and Mysterium cards print the suit in an item box already, and
+  // stay as printed.
+  const pkey = p => String((p && p.set) || '') + '|' + String((p && p.name) || p);
+  const outPowers = (outP.powers || []).map(pkey);
+  const suitPowers = (asP.powers || []).map(pkey).filter(k => outPowers.indexOf(k) < 0);
+  if (!suitPowers.length) return false;
+  ch.suitSplit = true;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const out = mmrSheetFromProfile(outP);
+  ['rank', 'karma', 'health', 'healthDR', 'focus', 'focusDR', 'init', 'initEdge', 'speeds', 'damage'].forEach(f => {
+    if (out[f] !== undefined && same(base[f], asP[f])) base[f] = out[f];
+  });
+  MMR_ABILITY_ORDER.forEach(([k]) => {
+    const a = (base.abilities || {})[k], was = asP.abilities[k], to = out.abilities && out.abilities[k];
+    if (a && was && to && a.score === was.score && a.def === was.def && a.check === was.check) base.abilities[k] = to;
+  });
+  base.powers =(base.powers || []).filter(p => suitPowers.indexOf(pkey(p)) < 0);
+  ['traits', 'tags'].forEach(f => {
+    const lc = s => String(s).toLowerCase();
+    const keep = (outP[f] || []).map(lc);
+    const drop = (asP[f] || []).map(lc).filter(t => keep.indexOf(t) < 0);
+    base[f] = (base[f] || []).filter(t => drop.indexOf(lc(t)) < 0);
+  });
+  if (ch.blocks && ch.blocks.abilities) MMR_ABILITY_ORDER.forEach(([k]) => { if (base.abilities[k]) ch.blocks.abilities[k] = base.abilities[k].score; });
+  // The suit itself: already in a loadout (its numbers set afresh), worn on the base sheet
+  // (moved into one), or not yet held (a new loadout from the book).
+  ch.loadouts = ch.loadouts || [];
+  const holds = l => ((l.add && l.add.items) || []).some(x => x && x.name === suit.name);
+  let lo = ch.loadouts.filter(holds)[0];
+  const worn = (base.items || []).filter(x => x && x.name === suit.name)[0];
+  if (lo) {
+    const it = lo.add.items.filter(x => x && x.name === suit.name)[0];
+    const fresh = mmrSuitLoadout(ch, base, it);
+    lo.set = fresh.set;
+    fresh.add.traits.forEach(t => { if (lo.add.traits.indexOf(t) < 0) lo.add.traits.push(t); });
+    lo.note = fresh.note;
+  } else {
+    let it = worn;
+    if (it) base.items.splice(base.items.indexOf(it), 1);
+    else { it = mmrItemCopy(suit, ch); it.held = 'owned'; }
+    lo = mmrSuitLoadout(ch, base, it);
+    ch.loadouts.push(lo);
+    ch.activeLoadout = lo.id;   // the card was him in it, so that is how the copy opens
+  }
+  const on = ch.activeLoadout;
+  mmrGiveWardrobe(ch);
+  ch.activeLoadout = on;
+  return true;
 }
 // Where the book also prints him IN the suit as a full profile (the Core Rulebook's Iron Man
 // is the Standard Armor; the Avengers Expansion prints Hulkbuster and Mysterium), the

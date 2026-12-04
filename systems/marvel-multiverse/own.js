@@ -89,7 +89,10 @@ function mmrCharFromProfile(p) {
   };
   // Tony Stark (Avengers p. 242) is the man out of the armour; his suits are printed
   // apart (pp. 116–118) and arrive as loadouts, so the copy starts able to suit up.
-  if (typeof mmrGiveWardrobe === 'function') mmrGiveWardrobe(ch);
+  // A card printed in the armour (Core Iron Man) splits the same way first, Tony plus the
+  // suit, and opens wearing it, as printed.
+  if (typeof mmrSplitInSuit === 'function') mmrSplitInSuit(ch);
+  if (typeof mmrGiveWardrobe === 'function' && !ch.suitSplit) mmrGiveWardrobe(ch);
   return ch;
 }
 
@@ -127,6 +130,8 @@ function mmrMigrateChar(ch) {
 function mmrOwnSheet(ch) {
   if (!ch) return null;
   if (!ch.sheet) mmrMigrateChar(ch);
+  // An older copy of an in-suit card splits once, on the way past (items.js).
+  if (ch.sheet && !ch.suitSplit && ch.profile && typeof mmrSplitInSuit === 'function') mmrSplitInSuit(ch);
   return ch.sheet || null;
 }
 function mmrIsOwned(ch) { return !!mmrOwnSheet(ch); }
