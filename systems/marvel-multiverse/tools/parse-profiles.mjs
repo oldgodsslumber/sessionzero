@@ -63,7 +63,8 @@ function repair(t) {
     .replace(/([a-z])(\d)\b/g, '$1 $2')
     .replace(/^(.*?\s\d)\s*([A-Za-z][^()]*\))$/, '$1 ($2')
     .replace(/^(Surprising Power)\s*(\d)\b/, '$1 ($2)')
-    .replace(/\bBig\s*\(?\s*Reach\s*(\d)\)?/, 'Big (Reach $1)')
+    // ...but a bracket that carries on ("Big (Reach 2; Kid Juggernaut form only)") is left open.
+    .replace(/\bBig\s*\(?\s*Reach\s*(\d)\)?(?!\s*;)/, 'Big (Reach $1)')
     .replace(/^Grow 1\s*permanently Huge size;\s*Reach 5\)$/, 'Grow 1 (permanently Huge size; Reach 5)')
     .replace(/^[.\s]+/, '').replace(/\s+/g, ' ').trim();
 }
@@ -117,6 +118,54 @@ const dash = cell => /^[-–—_.\s]*$/.test(String(cell && cell[0] || ''));
 function loadRows(pdf) {
   const f = path.join(bookDir, 'ocr', `p${String(pdf).padStart(3, '0')}.json`);
   return JSON.parse(fs.readFileSync(f, 'utf8')).rows;
+}
+
+// An item box: a title in 10pt slab bold, then "Powers:", "Restrictions:" and "Power Value:"
+// in 8pt bold, each list's entries one per bullet. A bullet's line starts at the box's
+// column edge and its wrapped lines are indented; an entry with its own label ("Weapon:",
+// "Effect Options:", "Requires:") opens in black. A wide box (Iron Man's armor) has two
+// columns and is read down the first, then the second. Power Value can run on for lines
+// ("22 (2 for Thor, since he already has most of the powers granted)").
+function itemBoxes(pdf, rows) {
+  const f = path.join(bookDir, 'ocr', `p${String(pdf).padStart(3, '0')}.json`);
+  const boxes = JSON.parse(fs.readFileSync(f, 'utf8')).boxes || [];
+  return boxes.map((b, i) => {
+    const mine = rows.filter(r => r.box === i).sort((a, c) => a.y0 - c.y0 || a.x0 - c.x0);
+    const isTitle = r => /Bold$/.test(r.font) && r.size >= 9.5;
+    const title = mine.filter(isTitle).map(r => r.t.trim()).join(' ').replace(/\s+/g, ' ');
+    const body = mine.filter(r => !isTitle(r));
+    const starts = [...new Set(body.map(r => Math.round(r.x0)))].sort((a, c) => a - c);
+    const cols = [];
+    starts.forEach(x => { if (!cols.length || x - cols[cols.length - 1] > 120) cols.push(x); });
+    const colOf = r => { let c = 0; cols.forEach((x, k) => { if (r.x0 >= x - 10) c = k; }); return c; };
+    const lines = cols.flatMap((x, k) => body.filter(r => colOf(r) === k).map(r => ({ r, indent: r.x0 - x > 8 })));
+    const item = { x0: b.x0, kind: b.label, name: title, powers: [], restrictions: [], value: '' };
+    let list = null;
+    lines.forEach(({ r, indent }) => {
+      const t = r.t.trim();
+      const head = /^(Origin|Powers|Restrictions|Traits|Tags)\s*:\s*(.*)$/.exec(t);
+      if (/Bold$/.test(r.font) && head) {
+        if (head[1] === 'Origin') { item.origin = head[2]; list = 'origin'; return; }
+        list = head[1].toLowerCase();
+        if (!item[list]) item[list] = [];   // Traits and Tags only where printed (Kid Juggernaut's gem)
+        if (head[2]) item[list].push(head[2]);
+        return;
+      }
+      const pv = /^Power Value\s*:\s*(.*)$/.exec(t);
+      if (/Bold$/.test(r.font) && pv) { item.value = pv[1]; list = 'value'; return; }
+      if (list === 'value') { item.value += ' ' + t; return; }
+      if (list === 'origin') { item.origin += ' ' + t; return; }
+      if (!list) { item.unread = (item.unread || []).concat(t); return; }
+      const arr = item[list];
+      if (indent && arr.length) arr[arr.length - 1] += (/-$/.test(arr[arr.length - 1]) ? '' : ' ') + t;
+      else arr.push(t);
+    });
+    // Two slips in print. American Dream's shield sets "Multiplierbonus" with no space, and
+    // Mjolnir's "Damage" runs past the edge of its box and is clipped to "Dama" (PDF p. 169).
+    const fix = t => t.replace(/Multiplierbonus/g, 'Multiplier bonus').replace(/\bDama Multiplier/g, 'Damage Multiplier');
+    item.powers = item.powers.map(fix);
+    return item;
+  }).sort((a, c) => a.x0 - c.x0).map(({ x0, ...it }) => it);   // left to right, as printed
 }
 
 const find = (rows, word) => rows.find(r => r.t.replace(/\s/g, '').toUpperCase() === word && r.t === r.t.toUpperCase());
@@ -276,9 +325,14 @@ function parseText(pdf, box) {
     res.tags = joinWraps(col, known);
   }
 
+  // Iconic items and battle suits (the Avengers Expansion) sit in their own boxes, which
+  // tools/pdftext.py marks; read them apart, and keep their lines out of the power columns.
+  res.items = itemBoxes(pdf, rows);
+
   // Powers: below the rule, everything right of the Damage panel. Column heads are upper
   // case, and a column may stack several sets.
-  const pow = rows.filter(r => r.y0 > (pHead ? pHead.y1 - 4 : 1170) && r.y1 < 1815 && r.x0 > 470 + dx
+  const pow = rows.filter(r => r.box === undefined && r.boxLabel === undefined)
+    .filter(r => r.y0 > (pHead ? pHead.y1 - 4 : 1170) && r.y1 < 1815 && r.x0 > 470 + dx
     && r.x1 < 1400 + dx && !/^\d{1,3}$/.test(r.t.trim()) && !/CHARACTERS?|CTERS|ACTERS/.test(r.t));
   const heads = pow.filter(r => isHead(r.t.trim()) && !POWER_KEYS.has(squash(r.t)));
   // Columns come from where ALL the lines start, not only the headings: a column with no
@@ -302,6 +356,9 @@ function parseText(pdf, box) {
       if (heads.includes(r)) {
         const t = r.t.trim();
         if (t.startsWith('(') && cur && !buf.length) { cur += ' ' + t; return; }
+        // A bracket still open carries on ("POWER CONTROL (LIMITED TO" / "TOUCHED OBJECTS)").
+        const open = s => (s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length;
+        if (cur && !buf.length && open(cur)) { cur += ' ' + t; return; }
         // An element on its own line under ELEMENTAL CONTROL is the qualifier, its brackets lost.
         if (ELEMENTS.has(squash(t)) && cur && /CONTROLS?$/i.test(cur) && !buf.length) { cur += ' (' + t + ')'; return; }
         flush(); cur = t; return;
@@ -324,9 +381,22 @@ function parseText(pdf, box) {
 }
 
 // ── the rules check ──────────────────────────────────────────────────────────
+// An item's powers count as the character's own (Kid Juggernaut's Mighty 3 comes from his gem).
+const itemPowers = p => (p.items || []).flatMap(it => it.powers.map(n => ({ name: n })));
+// "Weapon: Range: Reach/10, Melee/Agility Damage Multiplier bonus: +1/+2." -> {melee:1, agility:2}
+function weaponBonus(p) {
+  const out = { melee: 0, agility: 0, ego: 0, logic: 0 };
+  (p.items || []).forEach(it => it.powers.forEach(n => {
+    const m = /^Weapon:.*?\b((?:Melee|Agility|Ego|Logic)(?:\/(?:Melee|Agility|Ego|Logic))*)\s+Damage\s+Multiplier\s+bonus\s*:?\s*\+?(\d+)(?:\/\+?(\d+))?/i.exec(n);
+    if (!m) return;
+    m[1].toLowerCase().split('/').forEach((a, k) => { out[a] = Math.max(out[a], +(k && m[3] ? m[3] : m[2])); });
+  }));
+  return out;
+}
+
 function tierOf(p, family) {
   let t = 0;
-  p.powers.forEach(x => {
+  p.powers.concat(itemPowers(p)).forEach(x => {
     const m = new RegExp('^' + family + '\\s*(\\d)').exec(x.name);
     if (m) t = Math.max(t, +m[1]);
   });
@@ -358,6 +428,8 @@ function checkProfile(p) {
 
   const bonus = { melee: Math.max(tierOf(p, 'Mighty')), agility: tierOf(p, 'Accuracy'), ego: tierOf(p, 'Discipline'), logic: tierOf(p, 'Brilliance') };
   const growExp = tierOf(p, 'Grow');
+  const wb = weaponBonus(p);
+  Object.keys(bonus).forEach(a => { bonus[a] = Math.max(bonus[a], wb[a]); });   // the larger, as with any two bonuses
   Object.keys(p.damage).forEach(a => {
     const d = p.damage[a];
     if (d.mult == null || d.ability == null) { w.push(`${a} damage unread`); return; }
@@ -437,23 +509,25 @@ for (const pdf of Object.keys(boxes).map(Number).sort((a, b) => a - b)) {
     focus: num(b.focus), focusDR: dr(b.focusDR),
     init: num(b.init), initEdge: /E\s*$/i.test(String(b.init[0] || '')),
     abilities, damage, speeds: t.speeds, bio: t.bio,
-    traits: t.traits, tags: t.tags, powers: t.powers, notes: t.notes, altForm: t.altForm,
+    traits: t.traits, tags: t.tags, powers: t.powers, notes: t.notes, altForm: t.altForm, items: t.items,
     history: t.history, personality: t.personality,
   };
   p.witness = witnessCheck(pdf, b, p);
   const ov = overrides[pdf] || {};
-  const { confirmed = [], powerFix, ...fields } = ov;
+  const { confirmed = [], powerFix, labelFix, ...fields } = ov;
   p = mergeDeep(p, fields);
 
   const unresolved = [];
   const label = x => (x.note ? x.name + (x.note.startsWith('(') ? ' ' : ': ') + x.note : x.name);
-  const tr = resolveList(p.traits, CANON_LABEL), tg = resolveList(p.tags, CANON_LABEL);
+  const tr = resolveList(p.traits, CANON_LABEL, labelFix), tg = resolveList(p.tags, CANON_LABEL, labelFix);
   p.traits = tr.out.map(label); p.tags = tg.out.map(label);
   [...tr.bad, ...tg.bad].forEach(x => unresolved.push(`label? "${x}"`));
   const powers = [];
   p.powers.forEach(x => {
+    if (powerFix && powerFix[x.name] === '') return;     // not a power at all (Shroud's note)
     const r = resolveAll(powerFix && powerFix[x.name] ? powerFix[x.name] : x.name, CANON_POWER);
-    if (r) r.forEach(o => powers.push({ set: x.set, name: o.name, note: o.note }));
+    // A note the override supplied (Silence's Hell-Mark) survives resolving the bare name.
+    if (r) r.forEach(o => powers.push({ set: x.set, name: o.name, note: o.note || (r.length === 1 ? x.note : undefined) }));
     else { powers.push(x); unresolved.push(`power? "${x.name}" [${x.set}]`); }
   });
   p.powers = powers;

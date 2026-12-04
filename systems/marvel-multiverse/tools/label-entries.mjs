@@ -58,7 +58,28 @@ function section(spec) {
   return lines;
 }
 
+// Entries printed run-in, "Stackable: One of the item's numbered powers...", one paragraph
+// each: the Avengers Expansion's iconic item powers and Obvious restrictions. A line drawn
+// twice over itself (two of the Obvious restrictions are) is read once.
+function inlineEntries(spec) {
+  const lines = section(spec).filter((l, i, a) => l.blank || !a[i - 1] || a[i - 1].t !== l.t);
+  const out = {};
+  let cur = null;
+  lines.forEach(l => {
+    if (l.blank) return;
+    const hit = spec.names.find(n => l.t.startsWith(n + ':'));
+    if (hit) { cur = { name: hit, page: l.page, lines: [l.t.slice(hit.length + 1).trim()] }; out[hit] = cur; return; }
+    if (cur) cur.lines.push(l.t);
+  });
+  const missing = spec.names.filter(n => !out[n]);
+  if (missing.length) throw new Error('run-in entries not found: ' + missing.join(', '));
+  const res = {};
+  Object.values(out).forEach(e => { res[e.name] = { effect: cleanParagraph(e.lines, vocab, fixes, []), page: e.page }; });
+  return res;
+}
+
 function entries(spec) {
+  if (spec.inline) return inlineEntries(spec);
   const lines = section(spec), names = new Map(spec.names.map(n => [squash(n), n]));
   const out = {};
   let cur = null;
@@ -124,6 +145,6 @@ function entries(spec) {
 }
 
 const result = {};
-['traits', 'tags', 'narrative'].forEach(k => { if (X[k]) result[k] = entries(X[k]); });
+['traits', 'tags', 'narrative', 'itemPowers', 'itemRestrictions'].forEach(k => { if (X[k]) result[k] = entries(X[k]); });
 fs.writeFileSync(path.join(dir, 'labels.json'), JSON.stringify(result, null, 1));
 Object.keys(result).forEach(k => console.log(k + ': ' + Object.keys(result[k]).length));

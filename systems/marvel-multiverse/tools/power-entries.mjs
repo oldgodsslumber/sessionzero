@@ -47,10 +47,27 @@ const FIELD = /^(Power Sets?|Prerequisites?|Action|Trigger|Duration|Range|Cost|E
 const fieldKey = k => ({ 'power set': 'set', 'power sets': 'set', prerequisite: 'prereq', prerequisites: 'prereq',
   restriction: 'restriction', restrictions: 'restriction' })[k.toLowerCase()] || k.toLowerCase();
 
+// A text PDF (tools/pdftext.py) keeps each line's font, and an entry name is set in
+// AuthenticSans at about 13pt: on those books that, not the shape of the line, says what a
+// name is. A scan's OCR has no fonts, so HEADS stays empty and the heuristics below decide.
+const HEADS = new Set();
+for (let n = 1; n <= 999; n++) {
+  if (!inRange(n)) continue;
+  const f = path.join(bookDir, 'ocr', 'p' + String(n).padStart(3, '0') + '.json');
+  if (!fs.existsSync(f)) continue;
+  JSON.parse(fs.readFileSync(f, 'utf8')).rows.forEach(r => {
+    if (/AuthenticSans/.test(r.font || '') && r.size >= 11.5 && r.size <= 14.5) HEADS.add(r.t.trim());
+  });
+}
+// The exact line, not its squashed form: a sentence ending "...works the same as" / "Postcognition 1."
+// squashes to a power's name.
+const isHead = t => HEADS.has(String(t || '').trim());
+
 // An entry is anchored at its "Power Set:" line; its name is the last short title-ish line
-// above, over at most one flavour sentence.
+// above, over at most one flavour sentence. With fonts, only a capital "Power Set:" counts:
+// prose says "the Teleportation power set: Telespot" too.
 const anchors = [];
-lines.forEach((l, i) => { if (/^Power Sets?\s*:/i.test(l.t)) anchors.push(i); });
+lines.forEach((l, i) => { if ((HEADS.size ? /^Power Sets?\s*:/ : /^Power Sets?\s*:/i).test(l.t)) anchors.push(i); });
 // The OCR adds a stray full stop to a name now and then ("Soothing Touch."), or doubles a
 // letter ("Understand Spoken Languagee"); a name one edit from a Bullpen name is that name.
 function lev(a, b) {
@@ -72,6 +89,10 @@ const isTitle = t => t && t.length < 40 && /^[A-Z0-9]/.test(t) && (!/[.,:;]$/.te
 const entries = anchors.map(a => {
   let h = a - 1;
   const flav = [];
+  if (HEADS.size) {
+    while (h >= 0 && a - h <= 12 && !isHead(lines[h].t)) { if (!lines[h].blank) flav.unshift(lines[h].t); h--; }
+    return isHead((lines[h] || {}).t) ? { a, h, flav } : null;
+  }
   while (h >= 0 && a - h <= 6) {
     const t = lines[h].t;
     if (lines[h].blank) { h--; continue; }
@@ -80,7 +101,7 @@ const entries = anchors.map(a => {
     flav.unshift(t); h--;
   }
   return { a, h, flav };
-});
+}).filter(Boolean);
 
 const out = [];
 entries.forEach((e, idx) => {
@@ -90,6 +111,7 @@ entries.forEach((e, idx) => {
   for (let i = e.a; i < stop; i++) {
     const l = lines[i];
     if (l.blank) continue;
+    if (i > e.a && isHead(l.t)) break;          // the next name, or a set's introduction
     const m = FIELD.exec(l.t);
     if (m) {
       cur = fieldKey(m[1]);

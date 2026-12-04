@@ -6,6 +6,15 @@ const { loadAppHTML, waitReady } = require('./loadapp');
 
 const ROOT = path.join(__dirname, '..');
 const ENTRY = 'marvel/index.html';
+// Every book on the shelf: its profiles counted off the page, and the printed pages its
+// profiles chapter runs over. A new book is one line here.
+const BOOKS = {
+  core: { n: 128, pages: [134, 261] },
+  spiderverse: { n: 97, pages: [156, 252] },
+  xmen: { n: 82, pages: [174, 255] },
+  avengers: { n: 88, pages: [166, 253] },
+};
+const TOTAL = Object.keys(BOOKS).reduce((t, k) => t + BOOKS[k].n, 0);
 const fails = [], ok = [];
 function check(name, fn) {
   try {
@@ -37,7 +46,7 @@ function check(name, fn) {
   check('a cold start asks for a universe', () => !!gateInput || 'no gate');
   check('the first screen says which game this is and what comes next', () => {
     const t = dom.window.document.getElementById('universe-modal').textContent;
-    return (/Marvel Universe/.test(t) && /210 official characters/.test(t)) || t.slice(0, 160);
+    return (/Marvel Universe/.test(t) && new RegExp(TOTAL + ' official characters').test(t)) || t.slice(0, 160);
   });
   check('it wears its own look, not the comic book default', () => {
     const css = fs.readFileSync(path.join(ROOT, 'core/shell.css'), 'utf8');
@@ -72,7 +81,7 @@ function check(name, fn) {
   check('a table with nobody in play opens on the official characters', () => {
     const active = dom.window.document.querySelector('.page.active');
     const cards = dom.window.document.querySelectorAll('#mmr-official-list .npc-card').length;
-    return (active.id === 'page-npcs' && cards === 210) || active.id + ', ' + cards + ' cards';
+    return (active.id === 'page-npcs' && cards === TOTAL) || active.id + ', ' + cards + ' cards';
   });
   check('the blank sheet points at the characters rather than dead-ending', () => {
     ev("showTab('hero')");
@@ -144,12 +153,13 @@ function check(name, fn) {
   const profiles = ev('MMR_PROFILES');
   const byName = n => profiles.filter(p => p.name === n)[0];
 
-  // The Core Rulebook's Chapter 8 and the X-Men Expansion's profiles, each row marked with
-  // its book (none = core), so a page number always says whose page it is.
-  check('all 128 core profiles and all 82 X-Men profiles are present, once each', () => {
+  // Each book's profiles, each row marked with its book (none = core), so a page number
+  // always says whose page it is.
+  check('every book\'s profiles are present, once each', () => {
     const ids = new Set(profiles.map(p => p.id));
-    const core = profiles.filter(p => !p.book).length, xmen = profiles.filter(p => p.book === 'xmen').length;
-    return (core === 128 && xmen === 82 && ids.size === 210) || core + ' core, ' + xmen + ' X-Men, ' + ids.size + ' ids';
+    const got = Object.keys(BOOKS).map(k => k + ' ' + profiles.filter(p => (p.book || 'core') === k).length);
+    const want = Object.keys(BOOKS).map(k => k + ' ' + BOOKS[k].n);
+    return (got.join() === want.join() && ids.size === TOTAL && profiles.length === TOTAL) || got.join(', ') + '; ' + ids.size + ' ids';
   });
   check('every profile has every number, and a page in its book\'s profiles chapter', () => {
     const bad = [];
@@ -159,7 +169,8 @@ function check(name, fn) {
         nums.push(p.abilities[a].score, p.abilities[a].def, p.abilities[a].check));
       ['melee', 'agility', 'ego', 'logic'].forEach(a => nums.push(p.damage[a].mult, p.damage[a].ability));
       if (nums.some(n => typeof n !== 'number')) bad.push(p.name);
-      if (p.book ? !(p.page >= 174 && p.page <= 255) : !(p.page >= 134 && p.page <= 261)) bad.push(p.name + ' page ' + p.page);
+      const [lo, hi] = BOOKS[p.book || 'core'].pages;
+      if (!(p.page >= lo && p.page <= hi)) bad.push(p.name + ' page ' + p.page);
       if (!(p.rank >= 1 && p.rank <= 6)) bad.push(p.name + ' rank ' + p.rank);
     });
     return !bad.length || bad.join(', ');
@@ -238,8 +249,39 @@ function check(name, fn) {
     return (['Blink', 'Teleport 2', 'Teleport Object', 'Teleport Together', 'Teleportal'].every(n => tele.includes(n))
       && /Graymalkin/.test(c.formNote)) || tele.join(', ');
   });
-  check('[x-men] no name clashes with the core, so nothing needed a book suffix', () =>
-    !profiles.some(p => p.alsoIn || /-xmen$/.test(p.id)) || 'a clash');
+  // A name two books both print ships twice (different write-ups); the later book's id
+  // carries its key and alsoIn names the other. Spider-Verse reprints three core names, the
+  // Avengers book three more (its Vision is the Young Avengers' Vision, Jonas: a different hero).
+  check('a name two books print ships twice, marked, with distinct ids', () => {
+    const marked = profiles.filter(p => p.alsoIn);
+    const bad = marked.filter(p => !p.id.endsWith('-' + p.book) || !profiles.some(q => q !== p && q.name === p.name && (q.book || 'core') === p.alsoIn));
+    const names = marked.map(p => p.name).sort().join(', ');
+    return (!bad.length && names === "Black Panther (T'Challa), Ghost-Spider, Hawkeye (Clint Barton), Silk, Spider-Man (Miles Morales), Vision") || 'marked: ' + names + '; bad: ' + bad.map(p => p.id).join(', ');
+  });
+
+  // The Spider-Verse Expansion, a text PDF: its numbers come through exact, so most of
+  // tools/make-spiderverse-overrides.mjs confirms what the page really prints.
+  check('[spider-verse] known answers from the pages', () => {
+    const sv = n => profiles.filter(p => p.name === n && p.book === 'spiderverse')[0];
+    const want = [
+      ['Venom', p => [p.health, p.focus, p.rank].join(), '60,90,4'],                 // printed so; the rules say 90/60
+      ['Rek-Rap', p => [p.abilities.logic.score, p.damage.logic.ability].join(), '-1,-1'],
+      ['Queen Goblin', p => p.realName, 'Ashley Kafka'],
+      ['Spider-Man (Earth-6160)', p => p.tags.join('|'), 'Dependents: Richard and May Parker|Heroic|Secret Identity'],
+      ['Silence', p => p.powers.filter(x => /^Iconic Weapon/.test(x.name)).map(x => /15 Focus\.\]$/.test(x.name)).join(), 'true'],
+      ['White Rabbit', p => p.powers.map(x => x.name).includes('Fast Strikes') + ',' + p.powers.map(x => x.name).includes('Defense Stance'), 'true,true'],
+      ['Kraven the Hunter (Last Son of Kraven)', p => p.page, 181],
+    ];
+    const bad = want.filter(([n, f, v]) => !sv(n) || f(sv(n)) !== v)
+      .map(([n, f, v]) => n + ': ' + (sv(n) ? f(sv(n)) : 'missing') + ' wanted ' + v);
+    return !bad.length || bad.join(' | ');
+  });
+  check('[spider-verse] the text PDF\'s ligatures and doubled lines leave no trace in the prose', () => {
+    const bad = profiles.filter(p => p.book === 'spiderverse')
+      .filter(p => /\bo en\b|\ba er\b|Kaf a|[A-Za-z]- [A-Z]|[\u0000-\u0009\u000b-\u001f\u0080-\u009f­]/.test(p.history + p.personality + p.realName + p.teams))
+      .map(p => p.name);
+    return !bad.length || bad.join(', ');
+  });
 
   const doc = dom.window.document;
   dom.window.confirm = () => true;
@@ -250,7 +292,7 @@ function check(name, fn) {
 
   check('the panel opens on the official characters, all listed', () =>
     (tab('Official') && tab('Official').classList.contains('active')
-      && list() && list().querySelectorAll('.npc-card').length === 210) || 'list not drawn');
+      && list() && list().querySelectorAll('.npc-card').length === TOTAL) || 'list not drawn');
 
   check('searching filters the list and leaves the search box alone', () => {
     const input = doc.querySelector('#npcs-content input');
@@ -259,7 +301,9 @@ function check(name, fn) {
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
     const n = list().querySelectorAll('.npc-card').length;
     const same = doc.activeElement === input && doc.contains(input);
-    return (n === 3 && same) || n + ' cards, input kept: ' + same;
+    // Every Spider-Man in every book: the name, real name and teams are what it searches.
+    const want = profiles.filter(p => (p.name + ' ' + (p.realName || '') + ' ' + (p.teams || '')).toLowerCase().indexOf('spider-man') >= 0).length;
+    return (n === want && n > 3 && same) || n + ' cards (wanted ' + want + '), input kept: ' + same;
   });
 
   const openCard = name => press([...list().querySelectorAll('.npc-card-head')]
@@ -287,7 +331,7 @@ function check(name, fn) {
     ev("mmrBookOfficial('')");
     const all = list().querySelectorAll('.npc-card').length;
     ev('_mmrOfficialQuery=' + JSON.stringify(q) + ';mmrRepaintOfficial()');
-    return (n === 82 && all === 210 && /X-Men p\.\s185/.test(t)) || n + ' / ' + all + ' cards; ' + t.slice(0, 160);
+    return (n === BOOKS.xmen.n && all === TOTAL && /X-Men p\.\s185/.test(t)) || n + ' / ' + all + ' cards; ' + t.slice(0, 160);
   });
 
   const copies = () => ev('S.npcs.filter(n=>!n.fromHero).length');
@@ -489,17 +533,103 @@ function check(name, fn) {
   // character's own particulars stuck to it still finds it.
   check('[rules] the catalogue is the whole of both lists', () => {
     const n = ev('[Object.keys(MMR_POWER_RULES).length,Object.keys(MMR_TRAIT_RULES).length,Object.keys(MMR_TAG_RULES).length].join()');
-    // Core 385/57/48, plus the X-Men book's 5 narrative powers, 6 traits and 8 tags
-    // (its Krakoan replaces the core's, so 7 new tags).
-    return n === '390,63,55' || 'powers,traits,tags = ' + n;
+    // Core 385/57/48. Spider-Verse adds 2 narrative powers, 6 traits and 4 tags. X-Men adds
+    // 5 narrative powers; of its 6 traits 4 are Spider-Verse's again, and of its 8 tags 2
+    // are Spider-Verse's and Krakoan replaces the core's, so 2 new traits and 5 new tags.
+    // Avengers prints Iconic Item and Power Slider; of its 2 traits both are reprints, and of
+    // its 8 tags 4 are new (Allspeak, Media Awareness, Signature Item, Worthy).
+    return n === '394,65,61' || 'powers,traits,tags = ' + n;
   });
   check('[rules] the X-Men book adds its own narrative powers, verifies Bullpen ones and updates Krakoan', () => {
     const r = ev(`(function(){var P=MMR_POWER_RULES,T=MMR_TAG_RULES;return [
       P['Duplicate Self']&&P['Duplicate Self'].set+'/'+P['Duplicate Self'].book,
       Object.keys(P).filter(function(n){return P[n].book==='xmen'&&P[n].set!=='Narrative';}).length,
-      T['Krakoan']&&[T['Krakoan'].book,T['Krakoan'].updates,T['Krakoan'].corePage>0].join('/'),
+      T['Krakoan']&&[T['Krakoan'].book,T['Krakoan'].updates,T['Krakoan'].updatesPage>0].join('/'),
       MMR_TRAIT_RULES['Hive Mind']&&MMR_TRAIT_RULES['Hive Mind'].book].join('|');})()`);
-    return r === 'Narrative/xmen|43|xmen/core/true|xmen' || r;
+    // 13 powers the X-Men book prints first, and 3 it rewords from Spider-Verse's; one of the
+    // first, Power Slider, the Avengers book rewords again, so 15 rows are still X-Men's.
+    return r === 'Narrative/xmen|15|xmen/core/true|xmen' || r;
+  });
+  // The owner's call, 2026-12-03: a book's own words beat the Bullpen's paraphrase.
+  check('[rules] a power any book prints is in that book\'s words, not the Bullpen\'s', () => {
+    const r = ev(`(function(){var P=MMR_POWER_RULES;return [
+      /15 Focus per round/.test(P['Time-Out'].cost||'')+'',
+      /Techno-Organic virus/.test(P['Cure-All'].effect)+'/'+P['Cure-All'].book,   // X-Men reprints it word for word
+      /Prerequisites:/.test(P['Blink'].effect)+'',
+      Object.keys(P).filter(function(n){return P[n].source;}).length].join('|');})()`);
+    // Time-Out's cost per round is the rule the Bullpen dropped; the Bullpen's effects end in
+    // "Prerequisites: ..." where the books print it as a field of its own; 13 powers are in
+    // no book on disk and stay the Bullpen's (Iconic Item was the fourteenth, until the Avengers book).
+    return r === 'true|true/spiderverse|false|13' || r;
+  });
+  check('[rules] a rule a later book rewords keeps the earlier wording for that book\'s own characters', () => {
+    const rulesOn = id => {
+      const p = ev('mmrProfile(' + JSON.stringify(id) + ')');
+      return ev('mmrInBook(' + JSON.stringify(p.book || 'core') + ', function(){return [mmrTraitRule("Infector").rule.effect, mmrTraitRule("Hive Mind").rule.effect];})');
+    };
+    const shathra = rulesOn('shathra'), brood = rulesOn('brood'), core = ev('[mmrTraitRule("Infector").rule.book]');
+    const ok = /Carrion Virus/.test(shathra[0]) && !/Brood only/.test(shathra[1])
+      && /Brood implantation/.test(brood[0]) && /Brood only/.test(brood[1]) && core[0] === 'xmen';
+    return ok || JSON.stringify({ shathra: shathra.map(s => s.slice(0, 80)), brood: brood.map(s => s.slice(0, 80)), core });
+  });
+  // ─── the Avengers Expansion: iconic items and battle suits ──────────────────
+  // Printed in boxes beside the powers; tools/pdftext.py finds the box by its fill, so its
+  // lines stay out of the power columns ("Stackable" is not a power of Bucky's).
+  check('[avengers] items are read out of their boxes, not into the powers', () => {
+    const p = byName('Captain America (Bucky Barnes)'), wl = byName('Whiplash'), kj = byName('Kid Juggernaut');
+    const it = p.items && p.items[0];
+    const got = [
+      it && it.kind, it && it.name, it && it.powers.join(' | '), it && it.restrictions.join(' | '), it && it.value,
+      p.powers.some(x => /Stackable|Weapon:|Power Value/.test(x.name)),
+      wl.items.map(i => i.kind + ':' + i.name).join(' + '),
+      kj.items[0].tags.join(),
+    ].join(' || ');
+    const want = "Iconic Item || Captain America's Shield || Reduced Focus | Shield 1 | Stackable | Weapon: Range: Reach/10, Melee/Agility Damage Multiplier bonus: +1."
+      + " || Carried | Flashy | Requires: Shield 1 power || 1 || false || Battle Suit:Whiplash's Armor + Iconic Item:Whiplash's Energy Whips || Alternate Form";
+    return got === want || got;
+  });
+  check('[avengers] every item is on its profile, with a value, and 32 of them', () => {
+    const items = profiles.filter(p => p.book === 'avengers').flatMap(p => (p.items || []).map(i => ({ p: p.name, ...i })));
+    const bad = items.filter(i => !i.name || !i.powers.length || !i.value || !/^(Iconic Item|Battle Suit)$/.test(i.kind));
+    const elsewhere = profiles.filter(p => p.book !== 'avengers' && p.items).length;
+    return (items.length === 32 && !bad.length && !elsewhere) || items.length + ' items; bad: ' + bad.map(i => i.p).join(', ') + '; elsewhere ' + elsewhere;
+  });
+  check('[avengers] known answers from the pages', () => {
+    const av = n => profiles.filter(p => p.name === n && p.book === 'avengers')[0];
+    const got = [
+      av('J2') && av('J2').traits.filter(t => /^Big/.test(t))[0],
+      av('Quake') && av('Quake').teams + ' / ' + av('Quake').base,
+      av('Odin') && av('Odin').teams,
+      av('Shroud') && av('Shroud').powers.length + ' ' + /Darkforce/.test(av('Shroud').formNote),
+      av('Absorbing Man') && av('Absorbing Man').powers.filter(x => x.name === 'Copy Power')[0].set,
+      av('All-Father Thor').items[0].powers.filter(n => /^Weapon/.test(n))[0],
+    ].join(' || ');
+    const want = 'Big (Reach 2; J2 form only) || Avengers, S.H.I.E.L.D. / Mobile || Avengers (1,000,000 B.C.) || 15 true'
+      + ' || Power Control (Limited To Touched Objects) || Weapon: Range: Reach/Unlimited, Melee/Agility Damage Multiplier bonus: +1.';
+    return got === want || got;
+  });
+  check('[avengers] an item\'s own powers and Obvious restrictions have rules', () => {
+    const r = ev(`(function(){var I=MMR_ITEM_RULES;return [Object.keys(I).length,
+      I['Stackable']&&I['Stackable'].kind+'/'+I['Stackable'].book+'/'+I['Stackable'].page,
+      I['Flashy']&&I['Flashy'].kind, mmrItemPowerRule('Weapon: Range: Reach/10').name, mmrItemPowerRule('Shield 1').rule.set,
+      MMR_POWER_RULES['Iconic Item'].book, MMR_POWER_RULES['Power Slider'].book+'/'+MMR_POWER_RULES['Power Slider'].updates].join('|');})()`);
+    return r === '35|power/avengers/107|restriction|Weapon|Shield Bearer|avengers|avengers/xmen' || r;
+  });
+  check('[avengers] the stat block, the Narrator\'s copy and the printed page all show the items', () => {
+    const html = ev("mmrStatBlockHTML(mmrProfile('captain-america-bucky-barnes'),{wide:true})");
+    const row = ev("mmrRosterRow(mmrProfile('captain-america-bucky-barnes'))");
+    const npc = ev("mmrNpcRulesHTML(mmrRosterRow(mmrProfile('captain-america-bucky-barnes')))");
+    const sheet = ev("(function(){var c=mmrCharFromProfile(mmrProfile('iron-man-hulkbuster-armor'));return [c.sheet.items.length, mmrSheetPrintHTML(c)];})()");
+    const ok = /Captain America&#39;s Shield|Captain America's Shield/.test(html) && /can stack \+1 on top of the same/.test(html)
+      && /^Captain America's Shield \(Iconic Item, Power Value 1\): Reduced Focus, Shield 1, Stackable/.test(row.items || '')
+      && /can stack \+1/.test(npc) && sheet[0] === 1 && /Hulkbuster Armor · Battle Suit · Power Value 20/.test(sheet[1])
+      && !('items' in ev("mmrRosterRow(mmrProfile('spider-man-peter-parker'))"));
+    return ok || JSON.stringify({ html: /Stackable/.test(html), row: row.items, npc: /Stackable/.test(npc), sheet: sheet[0] });
+  });
+  check('[rules] the sheet of a Spider-Verse character shows its own book\'s Infector', () => {
+
+    const html = ev("mmrStatBlockHTML(mmrProfile('shathra'),{wide:true})");
+    return (/Carrion Virus/.test(html) && !/Brood implantation/.test(html)) || 'wrong Infector on Shathra';
   });
   check('[rules] known answers, word for word off the page', () => {
     const want = [
@@ -522,7 +652,7 @@ function check(name, fn) {
     // lost space after a digit ("reach to 2.They"), a hyphen standing in for an em dash
     // ("their ancestors-is"), a doubled full stop. The pattern is tested HERE rather
     // than inside an evaluated string, where a backslash belongs to the string first.
-    const cats = JSON.parse(ev('JSON.stringify([MMR_POWER_RULES,MMR_TRAIT_RULES,MMR_TAG_RULES])'));
+    const cats = JSON.parse(ev('JSON.stringify([MMR_POWER_RULES,MMR_TRAIT_RULES,MMR_TAG_RULES,MMR_ITEM_RULES])'));
     const ocr = /[a-z0-9]\.[A-Z][a-z]|\.\. |[a-z]{3,}- [a-z]|[a-z]{3,}-(?:is|are|was|were)\b/;
     const bad = [];
     cats.forEach(c => Object.keys(c).forEach(k => {
@@ -531,7 +661,7 @@ function check(name, fn) {
     }));
     return !bad.length || bad.slice(0, 5).join(' | ');
   });
-  check('[rules] every name on all 210 profiles finds its rule', () => {
+  check('[rules] every name on every profile finds its rule', () => {
     const miss = ev(`(function(){
       const out={powers:[],traits:[],tags:[]};
       MMR_PROFILES.forEach(function(p){

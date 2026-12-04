@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { buildVocab, cleanParagraph, suspects } from './prose.mjs';
 
 const [, , bookDir, outFile, bookKey] = process.argv;
-const BOOKS = { xmen: 'X-Men Expansion' };
+const BOOKS = { spiderverse: 'Spider-Verse Expansion', xmen: 'X-Men Expansion', avengers: 'Avengers Expansion', secretwars: 'Secret Wars Expansion' };
 if (bookKey && !BOOKS[bookKey]) throw new Error('unknown book ' + bookKey);
 const P = JSON.parse(fs.readFileSync(path.join(bookDir, 'profiles.json'), 'utf8'));
 
@@ -33,6 +33,7 @@ if (doubted.length) {
 const WORDS = {
   'S.H.I.E.L.D.': 'S.H.I.E.L.D.', 'A.I.M.': 'A.I.M.', 'M.O.D.O.K.': 'M.O.D.O.K.', "T'CHALLA": "T'Challa",
   'MCCOY': 'McCoy', "O'HARA": "O'Hara", 'JR.': 'Jr.', 'X': 'X', '2099': '2099', 'THE': 'the', 'GOD': 'God',
+  'OF': 'of',                                       // "Kraven the Hunter (Last Son of Kraven)"
 };
 const NAME_FIX = {
   'MISTYKNIGHT': 'Misty Knight', 'A.I.M.AGENT': 'A.I.M. Agent', 'S.H.I.E.L.D.AGENT': 'S.H.I.E.L.D. Agent',
@@ -57,7 +58,7 @@ function titleSet(raw) {
     .replace(SET_WORDS, w => w[0].toUpperCase() + w.slice(1).toLowerCase());
 }
 function tidy(s) {
-  return String(s || '').replace(/(?<=[a-z])\.(?=[A-Z][a-z])/g, ', ').replace(/(?<=[A-Z]\.)(?=[A-Z][a-z])/g, ' ').replace('S.H.I.E.L.D. U.S.', 'S.H.I.E.L.D., U.S.').replace(/,(?=\S)/g, ', ').replace(/:(?=\S)/g, ': ').replace(/;(?=\S)/g, '; ')
+  return String(s || '').replace(/(?<=[a-z])\.(?=[A-Z][a-z])/g, ', ').replace(/(?<=[A-Z]\.)(?=[A-Z][a-z])/g, ' ').replace('S.H.I.E.L.D. U.S.', 'S.H.I.E.L.D., U.S.').replace(/,(?=\S)(?!(?<=\d,)\d)/g, ', ').replace(/:(?=\S)/g, ': ').replace(/;(?=\S)/g, '; ')   // the comma rule spares "1,000,000"
     .replace(/([a-z])- ([a-z])/g, '$1$2')            // a line-end hyphen: "Brotherhood of Evil Mu- tants"
     .replace(/\s+/g, ' ').trim() || null;
 }
@@ -67,7 +68,10 @@ function tidyList(s) {
   const t = String(s || '')
     .replace(/S\.H\.I\.E\.L\.D\.?(?=[A-Z])/g, 'S.H.I.E.L.D., ')
     .replace(/([a-z)])(?=[A-Z])/g, '$1, ')
-    .replace(/(?<=[A-Za-z]) (?=(?:Quiet Council|Beta Flight|Gamma Flight)\b)/g, ', ');
+    .replace(/(?<=[A-Za-z]) (?=(?:Quiet Council|Beta Flight|Gamma Flight)\b)/g, ', ')
+    // A hyphenated name broken at the line end keeps its hyphen: "Spider- Army", "Spider - Society".
+    .replace(/([A-Za-z]) ?- (?=[A-Z])/g, '$1-')
+    .replace(/\bGwen, Hive\b/g, 'GwenHive');          // one word in print (Gwenpool's team)
   return tidy(t);
 }
 // OCR loses quote marks and the spaces round them: Matthew Matt"Murdock, Susan"Sue"Storm.
@@ -96,6 +100,16 @@ const rows = P.map(p => {
     traits: p.traits.map(spaced), tags: p.tags.map(spaced),
     powers: p.powers.map(x => ({ set: titleSet(x.set), name: spaced(x.name + (x.note ? (/^[(\[]/.test(x.note) ? ' ' : ': ') + x.note : '')) })),
   };
+  // Iconic items and battle suits (the Avengers Expansion): the boxes printed beside the
+  // powers, as printed. The item's powers count as the character's own; the box says what
+  // grants them. Only where a page prints one, so the other books' rows are unchanged.
+  if (p.items && p.items.length) row.items = p.items.map(it => {
+    const o = { kind: it.kind, name: titleName(it.name).replace(/'S\b/g, "'s"), powers: it.powers.map(spaced), restrictions: it.restrictions.map(spaced) };
+    ['traits', 'tags'].forEach(k => { if (it[k] && it[k].length) o[k] = it[k].map(spaced); });
+    if (it.origin) o.origin = tidy(it.origin);
+    o.value = tidy(it.value);
+    return o;
+  });
   // A hand-written note in the overrides wins; otherwise what the page prints: its Alternate
   // Form section (the key to any "5/6" in the stat block), then any "Note:" with the powers.
   if (p.formNote) row.formNote = p.formNote;
@@ -107,12 +121,23 @@ const rows = P.map(p => {
   return row;
 });
 rows.forEach(r => suspects(r.history + ' ' + r.personality, vocab).forEach(w => rare.set(w, r.page)));
-// A hero printed in both books is two different write-ups (the X-Men book's Wolverine is not
-// the core's), so both ship; the expansion's id carries the book to stay unique.
+// A hero printed in two books is two different write-ups (the Spider-Verse book's Venom is not
+// the core's), so both ship; the expansion's id carries the book to stay unique, and alsoIn
+// names the other book. Checked against the core and every other book's file.
 if (bookKey) {
-  const core = fs.readFileSync(path.join(here, '..', 'profiles.js'), 'utf8');
-  const coreIds = new Set([...core.matchAll(/\{"id":"([^"]+)"/g)].map(m => m[1]));
-  rows.forEach(r => { if (coreIds.has(r.id)) { r.alsoIn = 'core'; r.id += '-' + bookKey; } });
+  const pack = path.join(here, '..');
+  // Only the books before this one (tools/expansions.json is in publication order): the
+  // later book is the one whose ids take the suffix, whichever is rebuilt first.
+  const order = Object.keys(JSON.parse(fs.readFileSync(path.join(here, 'expansions.json'), 'utf8'))).filter(k => k !== '_');
+  if (!order.includes(bookKey)) throw new Error(bookKey + ' is not in tools/expansions.json');
+  const earlier = order.slice(0, order.indexOf(bookKey));
+  const files = ['profiles.js', ...earlier.map(k => 'profiles-' + k + '.js').filter(x => fs.existsSync(path.join(pack, x)))];
+  const taken = new Map();
+  files.forEach(file => {
+    const book = file === 'profiles.js' ? 'core' : file.slice(9, -3);
+    [...fs.readFileSync(path.join(pack, file), 'utf8').matchAll(/\{"id":"([^"]+)"/g)].forEach(m => taken.set(m[1], book));
+  });
+  rows.forEach(r => { if (taken.has(r.id)) { r.alsoIn = taken.get(r.id); r.id += '-' + bookKey; } });
 }
 const ids = new Set(rows.map(r => r.id));
 if (ids.size !== rows.length) throw new Error('duplicate ids');
@@ -123,8 +148,8 @@ const out = bookKey ? `// systems/marvel-multiverse/profiles-${bookKey}.js — t
 //
 // Loads after profiles.js and ADDS to its list. Numbers are as printed, including the book's
 // own inconsistencies; the overrides file lists each one, checked against the page.
-// page is the printed page number in this book; alsoIn:'core' marks a hero the Core
-// Rulebook also prints (a different write-up, so both ship).
+// page is the printed page number in this book; alsoIn names another book that prints a
+// hero of the same name (a different write-up, so both ship).
 MMR_PROFILES.push(
 ${body},
 );

@@ -50,16 +50,31 @@ function mmrRuleFor(table, raw) {
   }
   // Then a colon off whatever is left of each candidate: "Connections: Military" is the
   // trait Connections, and the book has no entry under the longer name.
+  // And bracket groups off what the colon leaves: "Surprising Power (2): Elemental Barrage,
+  // Supernova" (the Spider-Verse book's way of printing it) is Surprising Power.
   tries.slice().forEach(t => {
     const i = t.key.indexOf(':');
-    if (i > 0) push(t.key.slice(0, i), [t.key.slice(i + 1).trim(), t.note].filter(Boolean).join(' — '));
+    if (i <= 0) return;
+    let k = t.key.slice(0, i).trim(), note = [t.key.slice(i + 1).trim(), t.note].filter(Boolean).join(' — ');
+    push(k, note);
+    for (let j = 0; j < 4; j++) {
+      const m = /^(.*?)\s*[([]\s*([^()[\]]*?)\s*[)\]]\s*$/.exec(k);
+      if (!m || !m[1] || m[1] === k) break;
+      k = m[1].trim();
+      note = [m[2], note].filter(Boolean).join(' — ');
+      push(k, note);
+    }
   });
   // A numbered power the book prints unnumbered (it prints "Mighty"; the current rules
   // call it Mighty 1).
   push(name.replace(/\s*\d+$/, ''), '');
+  // Last, whatever comes before the first bracket, for a note with brackets inside it:
+  // "Brain Drain (limited to targets with Elemental Control [Energy] powers)".
+  const b = /^([^([]+?)\s*[([](.*?)[)\]]?\s*$/.exec(name);
+  if (b) push(b[1], b[2]);
   for (let i = 0; i < tries.length; i++) {
     const t = tries[i];
-    if (table && table[t.key]) return { name: t.key, note: t.note, rule: table[t.key] };
+    if (table && table[t.key]) return { name: t.key, note: t.note, rule: mmrRuleVariant(table[t.key]) };
   }
   // Nothing printed under that name (the scan's Doctor Strange had a Prescription Pad tag the
   // book never defined; the corrected printing dropped it). Show the name with no rule under it.
@@ -68,6 +83,33 @@ function mmrRuleFor(table, raw) {
 function mmrPowerRule(name) { return mmrRuleFor(MMR_POWER_RULES, name); }
 function mmrTraitRule(name) { return mmrRuleFor(MMR_TRAIT_RULES, name); }
 function mmrTagRule(name) { return mmrRuleFor(MMR_TAG_RULES, name); }
+// Iconic items (the Avengers Expansion). An item grants ordinary powers and its own kind
+// (Stackable, Uru, Weapon); its restrictions have rows only for the Obvious ones.
+function mmrItemRule(name) { return mmrRuleFor(typeof MMR_ITEM_RULES === 'undefined' ? null : MMR_ITEM_RULES, name); }
+function mmrItemPowerRule(name) {
+  const r = mmrPowerRule(name);
+  return r && r.rule ? r : mmrItemRule(name);
+}
+function mmrItemsTitle(items) {
+  const kinds = [...new Set(items.map(i => i.kind))];
+  return kinds.join(' & ') + (kinds.length === 1 && items.length > 1 ? 's' : '');
+}
+// Each item as the profile prints it: its name, kind and Power Value, then what it grants,
+// each with its rule, then its restrictions (and the tags or traits it brings, if any).
+function mmrItemsHTML(items) {
+  return (items || []).map(it => {
+    let h = `<div class="mmr-set mmr-item"><div class="mmr-set-h"><span class="mmr-set-n">${esc(it.name)}</span>`
+      + `<span class="mmr-chip">${esc(it.kind)}</span></div>`;
+    h += `<div class="mmr-pow-note">Power Value ${esc(String(it.value))}${it.origin ? ' · Origin: ' + esc(it.origin) : ''}</div>`;
+    // Not `.map(mmrPowerCardHTML)`: the index would arrive as the edit flag.
+    h += `<div class="mmr-pow-grid">${(it.powers || []).map(n => mmrPowerCardHTML(n, false, mmrItemPowerRule)).join('')}</div>`;
+    const sub = t => `<div class="label" style="margin:8px 0 4px">${esc(t)}</div>`;
+    if (it.restrictions && it.restrictions.length) h += sub('Restrictions') + mmrLabelListHTML(it.restrictions, mmrItemRule);
+    if (it.traits && it.traits.length) h += sub('Traits') + mmrLabelListHTML(it.traits, mmrTraitRule);
+    if (it.tags && it.tags.length) h += sub('Tags') + mmrLabelListHTML(it.tags, mmrTagRule);
+    return h + '</div>';
+  }).join('');
+}
 
 // The set as Chapter 8 prints it above the power list, which the OCR read in its own
 // spellings: MARTIALARTS, SUPER-STRENGTHS, "MAGIC (SORCERY SET)".
@@ -144,13 +186,39 @@ function mmrChip(label, value) {
   return `<span class="mmr-chip"><span class="mmr-chip-k">${esc(label)}</span>${esc(String(value))}</span>`;
 }
 // The books a page number can belong to. A row with no `book` is the Core Rulebook's.
-const MMR_BOOKS = { core: { short: 'Core', long: 'Core Rulebook' }, xmen: { short: 'X-Men', long: 'X-Men Expansion' } };
+const MMR_BOOKS = {
+  core: { short: 'Core', long: 'Core Rulebook' },
+  spiderverse: { short: 'Spider-Verse', long: 'Spider-Verse Expansion' },
+  xmen: { short: 'X-Men', long: 'X-Men Expansion' },
+  avengers: { short: 'Avengers', long: 'Avengers Expansion' },
+  secretwars: { short: 'Secret Wars', long: 'Secret Wars Expansion' },
+};
 // A player's copy keeps `page` but not `book` (own.js copies the playable fields only), so
 // pass the character too and the book comes from the profile it was copied from.
-const mmrBook = (row, ch) => {
+function mmrBookKey(row, ch) {
   const src = ch && ch.profile && typeof mmrProfile === 'function' ? mmrProfile(ch.profile) : null;
-  return MMR_BOOKS[(row && row.book) || (src && src.book) || 'core'] || MMR_BOOKS.core;
-};
+  return (row && row.book) || (src && src.book) || 'core';
+}
+const mmrBook = (row, ch) => MMR_BOOKS[mmrBookKey(row, ch)] || MMR_BOOKS.core;
+
+// Whose wording a rule lookup prefers while one character is drawn. Where a later book
+// rewords a rule, the generator keeps the earlier wording under `alt` (tools/build-rules.mjs):
+// a Spider-Verse character's Infector names the Carrion Virus, an X-Men one's the Brood. An
+// expansion's character reads their own book's wording; the core's read the latest, which is
+// how Krakoan reaches Storm in its post-Krakoa form.
+let _mmrRuleBook = null;
+function mmrInBook(key, fn) {
+  const was = _mmrRuleBook;
+  _mmrRuleBook = key;
+  try { return fn(); } finally { _mmrRuleBook = was; }
+}
+function mmrRuleVariant(r) {
+  const k = _mmrRuleBook;
+  if (!r || !k || k === 'core' || !r.alt || !r.alt[k]) return r;
+  const out = Object.assign({}, r, r.alt[k], { book: k });
+  delete out.alt; delete out.updates; delete out.updatesPage;
+  return out;
+}
 // A rule's page. Core rows say only "p." as they always have; an expansion's says whose page.
 function mmrPage(n, book) {
   if (!n) return '';
@@ -297,8 +365,9 @@ function mmrVitalsBandHTML(p, ed) {
 }
 
 // A power: name, the chips that decide whether you can use it this turn, then the rule.
-function mmrPowerCardHTML(printedName, ed) {
-  const r = mmrPowerRule(printedName);
+// `lookup` is for an iconic item's list, where a name may be an item power (Stackable).
+function mmrPowerCardHTML(printedName, ed, lookup) {
+  const r = (lookup || mmrPowerRule)(printedName);
   if (!r) return '';          // an empty name in a hand-typed list
   const u = r.rule || {};
   let h = '<div class="mmr-pow">';
@@ -475,6 +544,9 @@ function mmrReportHTML() {
 // character — loadouts, drift and the report hang off it — and `edit` turns the numbers
 // into fields.
 function mmrStatBlockHTML(p, opts) {
+  return mmrInBook(mmrBookKey(p, opts && opts.ch), () => mmrStatBlockBody(p, opts));
+}
+function mmrStatBlockBody(p, opts) {
   opts = opts || {};
   const ed = !!opts.edit;
   const ch = opts.ch || null;
@@ -518,6 +590,9 @@ function mmrStatBlockHTML(p, opts) {
     : `<div class="mmr-eff mmr-eff-on">${esc(p.formNote)}</div>`);
   const powers = mmrPowersHTML(p, ed);
   if (powers) h += card('mmr-wide is-powers', 'Powers', powers);
+  // Read-only even while editing: there is no editor for an item yet, so a player's copy
+  // keeps the book's box as it is.
+  if (p.items && p.items.length) h += card('mmr-wide is-powers', mmrItemsTitle(p.items), mmrItemsHTML(p.items));
   if ((p.traits && p.traits.length) || ed) h += card('mmr-wide', 'Traits', mmrLabelListHTML(p.traits, mmrTraitRule, ed, 'traits'));
   if ((p.tags && p.tags.length) || ed) h += card('mmr-wide', 'Tags', mmrLabelListHTML(p.tags, mmrTagRule, ed, 'tags'));
   if (ch) h += card('mmr-wide mmr-los', 'Loadouts', mmrLoadoutsCardHTML(ch));
@@ -583,10 +658,13 @@ function mmrRowPowerGroups(n) {
   }).filter(g => g.names.length);
 }
 function mmrNpcRulesHTML(n) {
+  return mmrInBook(mmrBookKey(n, n), () => mmrNpcRulesBody(n));
+}
+function mmrNpcRulesBody(n) {
   if (!n) return '';
   const groups = mmrRowPowerGroups(n);
   const traits = mmrSplitList(n.traits), tags = mmrSplitList(n.tags);
-  if (!groups.length && !traits.length && !tags.length) return '';
+  if (!groups.length && !traits.length && !tags.length && !n.items) return '';
   mmrApplyRulesPref();
   const sec = (title, body) => body
     ? `<div class="label mb-1" style="margin-top:10px">${esc(title)}</div>${body}` : '';
@@ -598,6 +676,11 @@ function mmrNpcRulesHTML(n) {
     // Not `.map(mmrPowerCardHTML)`: map would hand the index in as the edit flag and a
     // Narrator's read-only card would sprout remove buttons from the second power on.
     + g.names.map(n => mmrPowerCardHTML(n)).join('') + '</div></div>').join(''));
+  // Items: an untouched copy shows the book's boxes with their rules; an edited one is the
+  // Narrator's own text, shown as written.
+  const p = n.profile ? mmrProfile(n.profile) : null;
+  if (p && p.items && p.items.length && n.items === mmrItemText(p)) h += sec(mmrItemsTitle(p.items), mmrItemsHTML(p.items));
+  else if (n.items) h += sec('Items', `<div class="mmr-eff" style="white-space:pre-line">${esc(n.items)}</div>`);
   h += sec('Traits', traits.length ? mmrLabelListHTML(traits, mmrTraitRule) : '');
   h += sec('Tags', tags.length ? mmrLabelListHTML(tags, mmrTagRule) : '');
   return h + '</div>';
@@ -609,6 +692,9 @@ function mmrNpcRulesHTML(n) {
 // print stylesheet's own blocks: two columns, powers under their sets, and the rule
 // under every name — the point of printing it is to not need the book beside you.
 function mmrSheetPrintHTML(ch) {
+  return mmrInBook(mmrBookKey(null, ch), () => mmrSheetPrintBody(ch));
+}
+function mmrSheetPrintBody(ch) {
   // The effective sheet, so the page you carry to the table is the armor you have on.
   const p = mmrEffective(ch);
   if (!p) return '';
@@ -684,6 +770,16 @@ function mmrSheetPrintHTML(ch) {
       });
     });
   }
+  (p.items || []).forEach(it => {
+    h += head(it.name + ' · ' + it.kind + ' · Power Value ' + it.value);
+    (it.powers || []).forEach(n => {
+      const r = mmrItemPowerRule(n), u = r.rule || {};
+      h += entry(r.name, r.note, '', u.effect || '');
+    });
+    if (it.restrictions && it.restrictions.length) h += head('Restrictions') + defs(it.restrictions, mmrItemRule);
+    if (it.traits && it.traits.length) h += head('Traits') + defs(it.traits, mmrTraitRule);
+    if (it.tags && it.tags.length) h += head('Tags') + defs(it.tags, mmrTagRule);
+  });
   if (p.traits && p.traits.length) h += head('Traits') + defs(p.traits, mmrTraitRule);
   if (p.tags && p.tags.length) h += head('Tags') + defs(p.tags, mmrTagRule);
   if (p.history) h += head('History') + `<div class="pr-blk"><div class="pr-sub">${E(p.history)}</div></div>`;

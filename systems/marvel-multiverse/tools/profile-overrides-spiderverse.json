@@ -1,0 +1,11 @@
+{
+  "164": {"tags":["Black Market Access","Convict","Extreme Appearance (in true form)","Mental Health Conditions","Secret Identity","Streetwise","Villainous"]},
+  "186": {"confirmed":["melee multiplier 5, rank+tier says 3","run 25, rules say 5"]},
+  "196": {"bio":{"Real Name":"Ashley Kafka"}},
+  "198": {"damage":{"logic":{"ability":-1}}},
+  "208": {"powers":[{"set":"BASIC","name":"Disguise"},{"set":"BASIC","name":"Environmental Protection"},{"set":"BASIC","name":"Healing Factor"},{"set":"BASIC","name":"Heightened Senses 1"},{"set":"BASIC","name":"Iconic Weapon","note":"Hell-Mark [Grants Elemental Burst (Hellfire). Also allows Silence to create dimensional portals exclusively to and from Hell. She must still pay the regular Dimensional Portal power cost of 15 Focus.]"},{"set":"BASIC","name":"Mighty 1"},{"set":"ELEMENTAL CONTROL (HELLFIRE)","name":"Elemental Burst"},{"set":"HEALING","name":"Healing Hands"},{"set":"HEALING","name":"Let's Go"},{"set":"MELEE WEAPONS (SHARP)","name":"Fast Attacks"},{"set":"MELEE WEAPONS (SHARP)","name":"Whirling Frenzy"},{"set":"SPIDER-POWERS","name":"Spider-Sense"},{"set":"SPIDER-POWERS","name":"Wallcrawling"},{"set":"SPIDER-POWERS","name":"Webcasting"},{"set":"SPIDER-POWERS","name":"Webgrabbing"},{"set":"SPIDER-POWERS","name":"Webslinging"}]},
+  "220": {"tags":["Dependents: Richard and May Parker","Heroic","Secret Identity"]},
+  "241": {"confirmed":["melee multiplier 5, rank+tier says 4","run 30, rules say 6"]},
+  "247": {"confirmed":["health 60, rules say 90","focus 90, rules say 60"]},
+  "252": {"powerFix":{"Defense Stance Fast Stikes":"Defense Stance Fast Strikes"}}
+}

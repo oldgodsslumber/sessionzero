@@ -1,0 +1,11 @@
+{
+  "167": {"name":"3-D Man"},
+  "205": {"confirmed":["run 12, rules say 6"]},
+  "210": {"name":"J2","labelFix":{"Big (Reach 2; J@ form only)":"Big (Reach 2; J2 form only)"}},
+  "225": {"bio":{"Teams":"Avengers, S.H.I.E.L.D.","Base":"Mobile"}},
+  "232": {"notes":["Shroud draws his Elemental Control (Energy) powers from the Darkforce dimension, so his blasts and bursts appear dark in color."],"powerFix":{"powers from the Darkforce dimension, so his blasts and bursts appear dark in color.":""}},
+  "233": {"confirmed":["ego check 1 below score 4"]},
+  "235": {"confirmed":["vigilance check 4 below score 5"]},
+  "240": {"confirmed":["run 100, rules say 5"]},
+  "249": {"bio":{"Teams":"Avengers, Champions, G.I.R.L.","Base":"Mobile"}}
+}

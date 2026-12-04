@@ -48,6 +48,7 @@ const MMR_OWN_FIELDS = [
   'init', 'initEdge', 'speeds', 'abilities', 'damage', 'realName', 'origin',
   'occupation', 'size', 'teams', 'base', 'history', 'personality',
   'traits', 'tags', 'powers', 'formNote',
+  'items',      // the Avengers Expansion's iconic items and battle suits; absent on everyone else
 ];
 function mmrFieldRevs(sheet) {
   const out = {};
@@ -441,6 +442,7 @@ const MMR_SET_LABEL = {
   size: 'Size', speeds: 'Speed', realName: 'Real name', origin: 'Origin',
   occupation: 'Occupation', teams: 'Teams', base: 'Base', kind: 'Kind',
   history: 'History', personality: 'Personality', formNote: 'Note', page: 'Book page',
+  items: 'Iconic items',
 };
 function mmrLoadoutDelta(ch, lo) {
   const base = mmrOwnSheet(ch);

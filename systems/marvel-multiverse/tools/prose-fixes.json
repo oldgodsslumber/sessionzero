@@ -21,7 +21,21 @@
     "repower",
     "cultlike",
     "hypermasculine",
-    "strongheaded"
+    "strongheaded",
+    "fatale",
+    "duked",
+    "shinobi",
+    "repowered",
+    "hyperintelligent",
+    "depowered",
+    "animalkind",
+    "underslept",
+    "antiauthoritarian",
+    "mermanus",
+    "crewmates",
+    "reconsolidated",
+    "rebranded",
+    "fanboy"
   ],
   "fixes": [
     ["hand—to-hand", "hand-to-hand"],
@@ -116,6 +130,18 @@
       "\"I,\" instead referring to himself only as \"Warlock\" or \"Self.\" When"
     ],
     ["the battlefield..", "the battlefield."],
-    ["into a wasteland..", "into a wasteland."]
+    ["into a wasteland..", "into a wasteland."],
+    ["relatively intact- at least", "relatively intact—at least"],
+    ["For example if the target has been dead for four hours the TN", "For example, if the target has been dead for four hours, the TN"],
+    ["With any kind of success the character using this power is then", "With any kind of success, the character using this power is then"],
+    ["copy the mind ofa person", "copy the mind of a person"],
+    ["a mind-either theirs or a stored copy of someone else's-into", "a mind—either theirs or a stored copy of someone else's—into"],
+    ["including themselves in the next 24 hours", "including themselves—in the next 24 hours"],
+    ["likely or worse, both)", "likely (or worse, both)"],
+    ["Kaf a", "Kafka"],
+    ["off ers", "offers"],
+    ["aff ects", "affects"],
+    ["suff ered", "suffered"],
+    ["surf oard", "surfboard"]
   ]
 }

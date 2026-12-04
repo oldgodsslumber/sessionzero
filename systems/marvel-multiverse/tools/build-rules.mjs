@@ -7,13 +7,13 @@
 // as the official sheets give you: you read "Spider-Sense" and then you go and find the
 // book. This builds the text that goes beside the name.
 //
-// WHERE EACH FIELD COMES FROM — PLAN.md §3A settled this and it is not a free choice:
+// WHERE EACH FIELD COMES FROM — PLAN.md §3A, as revised 2026-12-03 (the books win):
 //
-//   powers  the Bullpen (.book/bullpen-all.json), because it was built against later
-//           books and errata, so a disagreement with our scan is an update and the
-//           Bullpen wins it. Its wording is also cleaner than OCR. The book supplies
-//           what the Bullpen leaves blank: the printed page number, and nothing else
-//           it is silent on.
+//   powers  the books' own words. The Bullpen (.book/bullpen-all.json) is the base row:
+//           it keeps set, rank and prereqs and fills what no book prints. Then the core
+//           and each expansion in publication order lay their printed text on top (layOn),
+//           and a later book that rewords a power is the update. A power no book on disk
+//           prints keeps the Bullpen's text and says so (source:"expansion?").
 //   traits  the book's own Chapter 5 text, because "rules outside the power rows come
 //   tags    from the book unless an update is in hand" — and because the book prints
 //           three paragraphs on Berserker where the Bullpen prints one line, which is
@@ -229,6 +229,63 @@ Object.keys(BP.powersData).forEach(name => {
   powers[name] = row;
 });
 
+// ─── the books' own words ────────────────────────────────────────────────────
+// The owner's call, 2026-12-03, reversing 2026-11-06: where a book on disk prints a power,
+// ITS text is the rule, not the Bullpen's paraphrase (which drops rules: Time-Out's cost per
+// round, most of Cure-All). Books are laid on in publication order — the core here, then
+// tools/expansions.json in its order — so where two print the same power the later one
+// wins. A reprint in the same words keeps the first book's page; changed words take the
+// later book's page and say which book they update. The Bullpen still supplies the set,
+// the rank and the prerequisites (structured fields the sheet and the legality report
+// use), and anything a book leaves blank. A power no book on disk prints stays the
+// Bullpen's, marked source:"expansion?".
+const fromBook = {};
+// The same words, as far as a scan's OCR can tell: it reads a zero as the letter O.
+// And "see page 73" and "see p. 73" are one cross-reference in two house styles.
+const wordsOf = s => squash(String(s || '').replace(/\bpage\b/gi, 'p.')).replace(/O/g, '0');
+const sameWords = (a, b) => wordsOf(a) === wordsOf(b);
+const SHORT = ['action', 'duration', 'cost', 'range'];
+const ARTEFACT = /[a-z0-9]\.[A-Z][a-z]|\.\. |[a-z]{3,}- [a-z]|[a-z]{3,}-(?:is|are|was|were|could|would)\b/;
+// Before a later book rewords a rule, the earlier expansion's wording goes under alt[book]:
+// that book's own characters were written against it (sheet.js mmrRuleVariant). The core's
+// is not kept — its characters read the latest — but updatesPage still says where it was.
+const ALT_KEYS = ['effect', 'page', 'action', 'duration', 'cost', 'range', 'trigger'];
+function keepAlt(row, book) {
+  const a = {};
+  ALT_KEYS.forEach(k => { if (row[k] !== undefined) a[k] = row[k]; });
+  row.alt = Object.assign({}, row.alt || {}, { [book]: a });
+}
+function layOn(parsed, key) {
+  const n = { printed: 0, reprinted: 0, updated: 0 };
+  parsed.forEach(e => {
+    const row = e.bullpen && powers[e.bullpen];
+    if (!row) { problems.push(key + ' power with no Bullpen row: ' + e.name); return; }
+    const f = e.fields || {};
+    let effect = String(f.effect || '').trim();
+    if (f.special) effect += '\n\nSpecial: ' + f.special.trim();
+    if (f.restriction) effect += '\n\nRestriction: ' + f.restriction.trim();
+    if (!effect) { problems.push(key + ' power entry with no effect: ' + e.name); return; }
+    const art = ARTEFACT.exec(effect);
+    if (art) problems.push(key + ' power still reads as OCR: ' + e.name + ' -> ' + JSON.stringify(art[0]));
+    const prev = fromBook[e.bullpen];
+    if (prev && sameWords(row.effect, effect)) { n.reprinted++; return; }
+    if (prev && prev !== 'core') keepAlt(row, prev);
+    SHORT.forEach(k => {
+      const v = String(f[k] || '').replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+      if (v && !/^(none|n\/a|-|—)$/i.test(v)) row[k] = v;
+    });
+    if (f.trigger) row.trigger = f.trigger.replace(/\s+/g, ' ').trim();
+    if (prev) { row.updates = prev; row.updatesPage = row.page; n.updated++; } else n.printed++;
+    row.effect = effect;
+    row.page = e.page;
+    if (key === 'core') delete row.book; else row.book = key;
+    delete row.source;
+    fromBook[e.bullpen] = key;
+  });
+  return n;
+}
+const coreText = layOn(PARSED, 'core');
+
 // ─── set names as the profiles print them ────────────────────────────────────
 // Chapter 8 prints the set above each power list, and the OCR of those headings has
 // its own spellings: MARTIALARTS, SUPER-STRENGTHS, "MAGIC (SORCERY SET)". The sheet
@@ -279,47 +336,60 @@ if (counts.tags !== 48) problems.push(counts.tags + ' tags, expected 48');
 });
 
 // ─── the expansions ──────────────────────────────────────────────────────────
-// tools/expansions.json lists them; each one whose OCR is on disk adds to the tables:
-//   powers     a Bullpen row the core book does not print gets the expansion's page and
-//              `book`, and loses source:"expansion?" — it is verified now. The TEXT stays
-//              the Bullpen's (PLAN §3A, 2026-11-06), whatever the expansion prints.
-//   narrative  the expansion's narrative powers, in its own words: the pack had none.
-//   traits,    new ones in the expansion's words. One the core book also prints is
-//   tags       REPLACED by the expansion's text, because the later book is the update
-//              (the X-Men book rewrites Krakoan for the fall of Krakoa); `updates:'core'`
-//              says so, and the core page goes to `corePage`.
-// Every row an expansion touches carries `book`, so the sheet says whose page it is.
+// tools/expansions.json lists them in publication order; each one on disk adds:
+//   powers     its text laid over the Bullpen's by layOn() above, page and `book` with it.
+//   narrative  its narrative powers, in its own words.
+//   traits,    its own, in its words. One an earlier book also prints is REPLACED, because
+//   tags       the later book is the update (the X-Men book rewrites Krakoan for the fall
+//              of Krakoa) — unless the words are the same, when the first page stands.
+//              `updates` names the earlier book and `updatesPage` its page.
+// Every row a book other than the core supplies carries `book`, so the sheet says whose page.
 const EXP = JSON.parse(fs.readFileSync(path.join(here, 'expansions.json'), 'utf8'));
-const expReport = [];
+const expReport = [`core: ${coreText.printed} powers in its own words`];
+const items = {};
+// One table of rows, each from the latest book that changed it.
+function laySame(table, n, e, key, extra) {
+  const old = table[n];
+  if (old && old.page && sameWords(old.effect, e.effect)) return 'reprinted';
+  table[n] = Object.assign({}, extra || {}, { effect: e.effect, page: e.page, book: key });
+  if (!old || !old.page) return 'added';
+  table[n].updates = old.book || 'core';
+  table[n].updatesPage = old.page;
+  if (old.alt) table[n].alt = old.alt;
+  if (old.book) table[n].alt = Object.assign({}, table[n].alt || {}, { [old.book]: { effect: old.effect, page: old.page } });
+  return 'updated';
+}
 Object.keys(EXP).filter(k => k !== '_').forEach(key => {
   const X = EXP[key], dir = path.join(here, '..', X.dir);
   const pf = path.join(dir, 'powers-parsed.json'), lf = path.join(dir, 'labels.json');
   if (!fs.existsSync(pf) || !fs.existsSync(lf)) { expReport.push(key + ': no parsed entries on disk, skipped'); return; }
   const parsed = JSON.parse(fs.readFileSync(pf, 'utf8')), labels = JSON.parse(fs.readFileSync(lf, 'utf8'));
-  let verified = 0, already = 0;
-  parsed.forEach(e => {
-    const row = e.bullpen && powers[e.bullpen];
-    if (!row) { problems.push(key + ' power with no Bullpen row: ' + e.name); return; }
-    if (row.page && !row.book) { already++; return; }       // the core book prints it too
-    row.page = e.page; row.book = key; delete row.source; verified++;
-  });
+  const p = layOn(parsed, key);
+  const tally = { added: 0, updated: 0, reprinted: 0 };
+  const check = (what, n, e) => {
+    if (e.effect.length < 40) problems.push(key + ' ' + what + ' too short: ' + n);
+    const art = ARTEFACT.exec(e.effect);
+    if (art) problems.push(key + ' ' + what + ' still reads as OCR: ' + n + ' -> ' + JSON.stringify(art[0]));
+  };
   Object.keys(labels.narrative || {}).forEach(n => {
-    if (powers[n]) { problems.push(key + ' narrative power clashes with a power: ' + n); return; }
-    powers[n] = { set: 'Narrative', effect: labels.narrative[n].effect, page: labels.narrative[n].page, book: key };
+    const e = labels.narrative[n];
+    check('narrative power', n, e);
+    if (powers[n] && powers[n].set !== 'Narrative' && !powers[n].source) { problems.push(key + ' narrative power clashes with a power: ' + n); return; }
+    if (powers[n] && powers[n].source) delete powers[n];       // the Bullpen's paraphrase of it
+    tally[laySame(powers, n, e, key, { set: 'Narrative' })]++;
   });
   const merge = (table, from, what) => Object.keys(from || {}).forEach(n => {
-    const e = from[n];
-    if (e.effect.length < 40) problems.push(key + ' ' + what + ' too short: ' + n);
-    const art = /[a-z0-9]\.[A-Z][a-z]|\.\. |[a-z]{3,}- [a-z]|[a-z]{3,}-(?:is|are|was|were|could|would)\b/.exec(e.effect);
-    if (art) problems.push(key + ' ' + what + ' still reads as OCR: ' + n + ' -> ' + JSON.stringify(art[0]));
-    const old = table[n];
-    table[n] = { effect: e.effect, page: e.page, book: key };
-    if (old) { table[n].updates = 'core'; table[n].corePage = old.page; }
+    check(what, n, from[n]);
+    tally[laySame(table, n, from[n], key)]++;
   });
   merge(traits, labels.traits, 'trait');
   merge(tags, labels.tags, 'tag');
-  expReport.push(`${key}: ${verified} Bullpen powers verified, ${already} already in the core, `
-    + `${Object.keys(labels.narrative || {}).length} narrative powers, ${Object.keys(labels.traits || {}).length} traits, ${Object.keys(labels.tags || {}).length} tags`);
+  // Iconic items (the Avengers Expansion): the item-only powers and the Obvious restrictions.
+  // One table, each row saying which it is; the names never meet (no restriction is a power).
+  Object.keys(labels.itemPowers || {}).forEach(n => { check('item power', n, labels.itemPowers[n]); tally[laySame(items, n, labels.itemPowers[n], key, { kind: 'power' })]++; });
+  Object.keys(labels.itemRestrictions || {}).forEach(n => { tally[laySame(items, n, labels.itemRestrictions[n], key, { kind: 'restriction' })]++; });
+  expReport.push(`${key}: powers ${p.printed} first printed here, ${p.updated} reworded, ${p.reprinted} reprinted as-is; `
+    + `narrative/traits/tags ${tally.added} added, ${tally.updated} reworded, ${tally.reprinted} reprinted as-is`);
 });
 const left = Object.keys(powers).filter(n => powers[n].source === 'expansion?');
 expReport.push(left.length + ' powers still in no book on disk: ' + JSON.stringify(left));
@@ -349,15 +419,33 @@ function resolvable(name, table) {
     peeled = m[1].trim();
     push(peeled);
   }
-  cands.slice().forEach(c => { if (c.indexOf(':') > 0) push(c.split(':')[0]); });
+  cands.slice().forEach(c => {
+    if (c.indexOf(':') <= 0) return;
+    let k = c.split(':')[0].trim();
+    push(k);
+    for (let j = 0; j < 4; j++) {      // "Surprising Power (2): ..." — brackets off what the colon leaves
+      const m = /^(.*?)\s*[([]\s*([^()[\]]*?)\s*[)\]]\s*$/.exec(k);
+      if (!m || !m[1] || m[1] === k) break;
+      k = m[1].trim();
+      push(k);
+    }
+  });
   push(n.replace(/\s*\d+$/, ''));
+  const b = /^([^([]+?)\s*[([]/.exec(n);    // before the first bracket, for brackets in a note
+  if (b) push(b[1]);
   return cands.some(c => table[c]);
 }
-const unresolved = { powers: new Set(), traits: new Set(), tags: new Set() };
+const unresolved = { powers: new Set(), traits: new Set(), tags: new Set(), itemPowers: new Set(), itemRestrictions: new Set() };
 PROFILES.forEach(p => {
   (p.powers || []).forEach(x => { if (!resolvable(x.name, powers)) unresolved.powers.add(x.name); });
   (p.traits || []).forEach(t => { if (!resolvable(t, traits)) unresolved.traits.add(t); });
   (p.tags || []).forEach(t => { if (!resolvable(t, tags)) unresolved.tags.add(t); });
+  // An item's powers are powers or item powers; its restrictions are rows only for the five
+  // Obvious ones the book defines (Carried, Worn and the rest are self-explaining examples).
+  (p.items || []).forEach(it => {
+    it.powers.forEach(n => { if (!resolvable(n, powers) && !resolvable(n, items)) unresolved.itemPowers.add(n); });
+    it.restrictions.forEach(n => { if (!resolvable(n, items)) unresolved.itemRestrictions.add(n); });
+  });
 });
 
 const BANNER = `//
@@ -370,9 +458,10 @@ const BANNER = `//
 // a number, actions as flags, inferred rolls, reqTags — is still M1's to add, and it
 // belongs beside these rows rather than in place of them.
 //
-// Powers are the Bullpen's, which PLAN.md §3A settles as newer than our scan, with the
-// printed page added from it. Traits and tags are the Core Rulebook's own Chapter 5
-// text, read off the OCR and rewrapped by tools/prose.mjs.
+// Every row is in the words of the latest book that prints it (PLAN.md §3A, revised
+// 2026-12-03): the Core Rulebook, then each expansion in tools/expansions.json in
+// publication order. The Bullpen supplies set, rank and prereqs, and the text only of
+// the powers no book on disk prints (source:"expansion?").
 //
 // A profile carries a name with the character's own particulars attached — "Animal
 // Communication (Bugs)", "Connections: Military (Dora Milaje)" — so the lookup is
@@ -385,6 +474,9 @@ ${BANNER}`
     '\n// set, action, duration, cost, range, trigger, rank, prereqs, effect, page.\n'
     + '// source:"expansion?" means the Bullpen has it and no book on disk prints it.\n'
     + '// book is the expansion whose page this is (tools/expansions.json); no book means the Core Rulebook.')
+  + emit('MMR_ITEM_RULES', items,
+    '\n// What an iconic item\'s own powers and Obvious restrictions do (Avengers Expansion,\n'
+    + '// "Iconic Items"). kind is power or restriction. An item\'s other powers are in MMR_POWER_RULES.')
   + '\n// The printed set headings in Chapter 8, as the OCR read them, mapped to the real\n'
   + '// name. mmrSetLabel() is what applies them.\n'
   + 'const MMR_SET_FIX = ' + JSON.stringify(SET_FIX, null, 2) + ';\n';
@@ -415,7 +507,7 @@ fs.writeFileSync(path.join(outDir, 'powers.js'), powersFile, 'utf8');
 fs.writeFileSync(path.join(outDir, 'traits.js'), traitsFile, 'utf8');
 console.log('wrote powers.js and traits.js: ' + JSON.stringify({ powers: Object.keys(powers).length, traits: Object.keys(traits).length, tags: Object.keys(tags).length }));
 expReport.forEach(r => console.log('  ' + r));
-['powers', 'traits', 'tags'].forEach(k => {
+['powers', 'traits', 'tags', 'itemPowers', 'itemRestrictions'].forEach(k => {
   const u = [...unresolved[k]];
   if (u.length) console.log('  ' + u.length + ' ' + k + ' on a profile that resolve to nothing: ' + JSON.stringify(u.slice(0, 12)));
   else console.log('  every ' + k + ' name on all ' + PROFILES.length + ' profiles resolves');

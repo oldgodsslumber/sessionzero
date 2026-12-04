@@ -81,6 +81,7 @@ registerSystem({
       { key: 'traits', label: 'Traits', rows: 2, long: true, group: 'Labels' },
       { key: 'tags', label: 'Tags', rows: 2, long: true, group: 'Labels' },
       { key: 'powers', label: 'Powers', rows: 4, long: true, group: 'Powers' },
+      { key: 'items', label: 'Iconic items & battle suits', rows: 3, long: true, group: 'Powers' },
       { key: 'history', label: 'History', rows: 6, long: true, group: 'Story' },
       { key: 'personality', label: 'Personality', rows: 4, long: true, group: 'Story' },
       { key: 'notes', label: 'Notes', rows: 3, long: true, group: 'Notes' },

@@ -43,6 +43,14 @@ function mmrPowerGroups(p) {
 function mmrPowerText(p) {
   return mmrPowerGroups(p).map(g => g.set + ': ' + g.names.join(', ')).join('; ');
 }
+// An iconic item or battle suit as one line of a roster row, one line per item:
+// "Captain America's Shield (Iconic Item, Power Value 1): Reduced Focus, Shield 1, ...; Restrictions: Carried, Flashy".
+function mmrItemText(p) {
+  return (p.items || []).map(it => it.name + ' (' + it.kind + ', Power Value ' + it.value + '): ' + (it.powers || []).join(', ')
+    + ((it.restrictions || []).length ? '; Restrictions: ' + it.restrictions.join(', ') : '')
+    + ((it.traits || []).length ? '; Traits: ' + it.traits.join(', ') : '')
+    + ((it.tags || []).length ? '; Tags: ' + it.tags.join(', ') : '')).join('\n');
+}
 
 // ─── the copy a table keeps ──────────────────────────────────────────────────
 // Flat strings and numbers, so it is editable in the shell's builder, readable on a
@@ -66,6 +74,7 @@ function mmrRosterRow(p, profileId) {
     notes: p.formNote || '',
   };
   if (prof) row.profile = prof;
+  if (p.items && p.items.length) row.items = mmrItemText(p);   // only where there are any: never undefined
   return row;
 }
 
@@ -178,7 +187,9 @@ function mmrOfficialPanelHTML() {
   // The books on the shelf, named from the rows themselves so a new expansion needs no edit here.
   const books = ['core', ...new Set(MMR_PROFILES.map(p => p.book).filter(Boolean))];
   const bookOpt = b => `<option value="${b}"${_mmrOfficialBook === b ? ' selected' : ''}>${esc(MMR_BOOKS[b] ? MMR_BOOKS[b].short : b)}</option>`;
-  let h = `<div style="font-size:11px;color:var(--muted);margin:-6px 0 8px">Every profile in the ${esc(books.map(b => (MMR_BOOKS[b] || {}).long || b).join(' and the '))}. `
+  const longs = books.map(b => 'the ' + ((MMR_BOOKS[b] || {}).long || b));
+  const shelf = longs.length > 1 ? longs.slice(0, -1).join(', ') + ' and ' + longs[longs.length - 1] : longs[0];
+  let h = `<div style="font-size:11px;color:var(--muted);margin:-6px 0 8px">Every profile in ${esc(shelf)}. `
     + `Add one to your table to run or edit your own copy, or play one as your ${esc(lex('hero'))}.</div>`;
   h += `<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">`;
   h += `<input style="flex:1 1 180px;min-width:140px" placeholder="Search ${MMR_PROFILES.length} characters" value="${esc(_mmrOfficialQuery)}" oninput="mmrFilterOfficial(this.value)">`;
