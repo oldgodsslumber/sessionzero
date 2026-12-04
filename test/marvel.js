@@ -1359,7 +1359,7 @@ function check(name, fn) {
     return (w.melee === '+2' && w.range === 'Unlimited' && w.reach === 'Reach 2' && w.agility === JSON.parse(w0).agility) || JSON.stringify({ w0, w });
   });
   check('[items] a duplicated suit loadout is its own suit', () => {
-    ev("mmrPlayProfile('tony-stark');mmrItemWearFromCatalog('Hulkbuster Armor');mmrLoadoutDuplicate(S.char.activeLoadout)");
+    ev("mmrPlayProfile('thor-thor-odinson');mmrItemWearFromCatalog('War Machine Armor');mmrLoadoutDuplicate(S.char.activeLoadout)");
     const ids = ev("JSON.stringify(S.char.loadouts.map(function(l){return l.add.items[0].id}))");
     const [a, b] = JSON.parse(ids);
     ev("mmrItemSet(" + JSON.stringify(b) + ",'note','the copy')");
@@ -1367,8 +1367,8 @@ function check(name, fn) {
     return (a !== b && notes === '[false,true]') || JSON.stringify({ ids, notes });
   });
   check('[items] deleting a suit\'s loadout puts the suit back on the sheet', () => {
-    ev("mmrPlayProfile('tony-stark');mmrItemWearFromCatalog('Hulkbuster Armor');mmrLoadoutDelete(S.char.activeLoadout)");
-    return ev("JSON.stringify([S.char.loadouts.length,(S.char.sheet.items||[]).map(function(x){return x.name})])") === '[0,["Hulkbuster Armor"]]'
+    ev("mmrPlayProfile('thor-thor-odinson');mmrItemWearFromCatalog('War Machine Armor');mmrLoadoutDelete(S.char.activeLoadout)");
+    return ev("JSON.stringify([S.char.loadouts.length,(S.char.sheet.items||[]).map(function(x){return x.name})])") === '[0,["War Machine Armor"]]'
       || ev("JSON.stringify([S.char.loadouts.length,(S.char.sheet.items||[]).map(function(x){return x.name})])");
   });
   check('[items] in a suit, Karma follows rank, Initiative follows Vigilance, and Sturdy is Health DR', () => {
@@ -1389,6 +1389,52 @@ function check(name, fn) {
     ev("mmrPlayProfile('magneto');mmrItemAdd(\"Magneto's Helmet\")");
     const mag = ev("(S.char&&S.char.sheet&&S.char.sheet.items||[]).filter(function(x){return x.name===\"Magneto's Helmet\"}).map(function(x){return x.note})[0]||''");
     return (!/Core Rulebook's Magneto/.test(tony) && /Core Rulebook's Magneto/.test(mag)) || JSON.stringify({ tony, mag });
+  });
+  // ─── Tony Stark out of the armour, and his suits (Avengers pp. 116–118, 242) ─────
+  check('[suits] a new Tony Stark starts out of the armour, with his four suits as loadouts', () => {
+    ev("mmrPlayProfile('tony-stark');_sysEdit=false;showTab('hero')");
+    const los = ev("JSON.stringify(S.char.loadouts.map(function(l){return l.name}))");
+    const st = ev("JSON.stringify([S.char.activeLoadout,mmrEffective(S.char).rank])");
+    return (los === JSON.stringify(["Iron Man's Model Nil Armor", "Iron Man's Standard Armor", "Iron Man's Mysterium Armor", 'Hulkbuster Armor']) && st === '["base",2]') || JSON.stringify({ los, st });
+  });
+  check("[suits] putting one on is the book's Iron Man in it, and Take off is on the bar and on the suit", () => {
+    ev("mmrLoadoutActivate(S.char.loadouts.filter(function(l){return l.name==='Hulkbuster Armor'})[0].id)");
+    const same = ev("(function(){var e=mmrEffective(S.char),h=mmrProfile('iron-man-hulkbuster-armor');return JSON.stringify([e.rank,e.health,e.focus,e.karma,e.abilities,e.damage])===JSON.stringify([h.rank,h.health,h.focus,h.karma,h.abilities,h.damage])})()");
+    const offs = [...idoc.querySelectorAll('#hero-sheet button')].filter(b => b.textContent.trim() === 'Take off');
+    const bar = offs.some(b => b.closest('.mmr-lo-bar'));
+    const card = offs.some(b => b.closest('.mmr-item'));
+    const puts = [...idoc.querySelectorAll('#hero-sheet .mmr-item button')].filter(b => b.textContent.trim() === 'Put on').length;
+    offs.filter(b => b.closest('.mmr-item'))[0].dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    const after = ev("JSON.stringify([S.char.activeLoadout,mmrEffective(S.char).rank])");
+    return (same && bar && card && puts === 3 && after === '["base",2]') || JSON.stringify({ same, bar, card, puts, after });
+  });
+  check('[suits] the Official card shows his suits, "iron man" finds him, and the Core Iron Man points to him', () => {
+    const suits = ev("mmrProfileSuitsHTML('tony-stark')");
+    ev("_mmrOfficialQuery='iron man'");
+    const found = ev("mmrOfficialMatches().map(function(p){return p.id}).indexOf('tony-stark')>=0");
+    ev("_mmrOfficialQuery=''");
+    const note = ev("mmrProfileNotesHTML('iron-man-tony-stark')");
+    return ((suits.match(/In it, Tony Stark is Rank/g) || []).length === 4 && found && /pp\. 116-118/.test(note) && /Hulkbuster/.test(note))
+      || JSON.stringify({ suits: suits.length, found, note: note.length });
+  });
+  check('[suits] an older Tony copy, made before the suits came with him, is offered them once', () => {
+    ev("S.char.loadouts=[];S.char.activeLoadout='base';renderHero()");
+    const btn = [...idoc.querySelectorAll('#hero-sheet button')].filter(b => b.textContent.trim() === 'Add them as loadouts')[0];
+    if (btn) btn.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    const n = ev("S.char.loadouts.length");
+    const again = [...idoc.querySelectorAll('#hero-sheet button')].some(b => b.textContent.trim() === 'Add them as loadouts');
+    return (btn && n === 4 && !again && ev("S.char.activeLoadout") === 'base') || JSON.stringify({ btn: !!btn, n, again });
+  });
+  check('[printings] a card names the same person\'s other printings, and nothing generic', () => {
+    const ids = id => ev("mmrPrintings(" + JSON.stringify(id) + ").map(function(p){return p.id}).join()");
+    const tony = ids('iron-man-tony-stark'), tc = ids('black-panther-t-challa'), ock = ids('doctor-octopus-otto-octavius');
+    const agent = ids('hydra-agent'), unknown = ids('mandarin');
+    ev("mmrOfficialShow('tony-stark')");
+    const open = ev("_npcTab==='official'&&_mmrOfficialOpen['tony-stark']===true&&mmrOfficialMatches().some(function(p){return p.id==='tony-stark'})");
+    ev("_mmrOfficialQuery=''");
+    const ok = /tony-stark/.test(tony) && /iron-man-hulkbuster-armor/.test(tony) && /black-panther-t-challa-avengers/.test(tc)
+      && ock.split(',').length === 3 && agent === '' && !/forge|ikaris/.test(unknown) && open;
+    return ok || JSON.stringify({ tony, tc, ock, agent, unknown, open });
   });
   check('[items] nothing in M8 threw', () => !errs.length || JSON.stringify(errs));
 

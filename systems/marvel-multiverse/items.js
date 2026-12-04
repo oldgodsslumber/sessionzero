@@ -587,21 +587,52 @@ function mmrItemToLoadout(id) {
   if (!base || !f || f.lo) return;
   const it = f.it;
   base.items.splice(base.items.indexOf(it), 1);
-  const lo = mmrBlankLoadout(it.name);
-  lo.note = 'Battle suit' + (it.book ? ' (' + (MMR_BOOKS[it.book] ? MMR_BOOKS[it.book].short : it.book) + ' p. ' + it.page + ')' : '');
-  lo.add.items = [it];
-  const src = mmrCatalogItem(it.name);
-  const w = src && src.wearer;
-  if (w && ch.profile && w.profile === ch.profile) mmrSuitSet(base, lo, w);
-  // The reliance its origin brings: Magic Item Reliance for Doom's armour, Tech for Tony's.
-  const rel = (it.held || 'owned') === 'owned' ? (mmrItemReliance(it.origin) || (it.origin ? '' : 'Tech Reliance')) : '';
-  if (rel && !(base.traits || []).some(t => String(t).toLowerCase() === rel.toLowerCase())) lo.add.traits.push(rel);
+  const lo = mmrSuitLoadout(ch, base, it);
   ch.loadouts = ch.loadouts || [];
   ch.loadouts.push(lo);
   const before = mmrEffective(ch);
   ch.activeLoadout = lo.id;
   mmrCarryPools(ch, before, mmrEffective(ch));
   mmrItemTouch(true);
+}
+// The loadout a suit makes, for any character (the one on screen, or one being built from
+// the book): nothing is pushed, activated or saved here.
+function mmrSuitLoadout(ch, base, it) {
+  const lo = mmrBlankLoadout(it.name);
+  lo.note = 'Battle suit' + (it.book ? ' (' + (MMR_BOOKS[it.book] ? MMR_BOOKS[it.book].short : it.book) + ' p. ' + it.page + ')' : '');
+  lo.add.items = [it];
+  const src = mmrCatalogItem(it.name);
+  const w = src && src.wearer;
+  if (w && ch && ch.profile && w.profile === ch.profile) mmrSuitSet(base, lo, w);
+  // The reliance its origin brings: Magic Item Reliance for Doom's armour, Tech for Tony's.
+  const rel = (it.held || 'owned') === 'owned' ? (mmrItemReliance(it.origin) || (it.origin ? '' : 'Tech Reliance')) : '';
+  if (rel && !(base.traits || []).some(t => String(t).toLowerCase() === rel.toLowerCase())) lo.add.traits.push(rel);
+  return lo;
+}
+// The suits the book prints numbers for a character wearing (Avengers pp. 116–118: "add any
+// of them to the Tony Stark profile to produce that version of Iron Man"). His profile on
+// p. 242 is Tony out of the armour and prints no item box, so these are his wardrobe.
+function mmrProfileSuits(profileId) {
+  if (!profileId || typeof MMR_ITEMS === 'undefined') return [];
+  return Object.keys(MMR_ITEMS).filter(n => MMR_ITEMS[n].wearer && MMR_ITEMS[n].wearer.profile === profileId)
+    .sort((a, b) => (MMR_ITEMS[a].wearer.rank - MMR_ITEMS[b].wearer.rank) || a.localeCompare(b))
+    .map(n => mmrCatalogItem(n));
+}
+// A new copy of that character comes with every suit as a loadout of its own and is out
+// of armour (the book's profile), so putting one on is one tap on the loadout bar.
+function mmrGiveWardrobe(ch) {
+  const base = ch && ch.sheet;
+  if (!base) return;
+  const suits = mmrProfileSuits(ch.profile);
+  if (!suits.length) return;
+  ch.loadouts = ch.loadouts || [];
+  suits.forEach(src => {
+    if (ch.loadouts.some(l => ((l.add && l.add.items) || []).some(x => x && x.name === src.name))) return;
+    const it = mmrItemCopy(src, ch);
+    it.held = 'owned';
+    ch.loadouts.push(mmrSuitLoadout(ch, base, it));
+  });
+  ch.activeLoadout = 'base';
 }
 // Where the book also prints him IN the suit as a full profile (the Core Rulebook's Iron Man
 // is the Standard Armor; the Avengers Expansion prints Hulkbuster and Mysterium), the

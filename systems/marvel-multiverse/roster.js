@@ -160,10 +160,14 @@ function mmrPlayProfile(id) {
 let _mmrOfficialQuery = '', _mmrOfficialKind = '', _mmrOfficialBook = '', _mmrOfficialOpen = {};
 
 function mmrOfficialMatches() {
-  const q = _mmrOfficialQuery.trim().toLowerCase();
+  // Folds the curly apostrophe a phone types; a profile's suits count as its names, so
+  // "iron man" finds the Avengers Expansion's Tony Stark, who is out of the armour.
+  const fold = t => String(t || '').toLowerCase().replace(/[‘’ʼ]/g, "'");
+  const q = fold(_mmrOfficialQuery.trim());
+  const suits = p => typeof mmrProfileSuits === 'function' ? mmrProfileSuits(p.id).map(it => it.name).join(' ') : '';
   return MMR_PROFILES.filter(p => (!_mmrOfficialKind || p.kind === _mmrOfficialKind)
     && (!_mmrOfficialBook || (p.book || 'core') === _mmrOfficialBook)
-    && (!q || (p.name + ' ' + (p.realName || p.otherNames || '') + ' ' + (p.teams || p.associates || '')).toLowerCase().indexOf(q) >= 0));
+    && (!q || fold(p.name + ' ' + (p.realName || p.otherNames || '') + ' ' + (p.teams || p.associates || '') + ' ' + suits(p)).indexOf(q) >= 0));
 }
 
 function mmrOfficialCardsHTML() {
@@ -201,6 +205,53 @@ function mmrRepaintOfficial() {
 function mmrFilterOfficial(q) { _mmrOfficialQuery = q; mmrRepaintOfficial(); }
 function mmrKindOfficial(k) { _mmrOfficialKind = k; mmrRepaintOfficial(); }
 function mmrBookOfficial(b) { _mmrOfficialBook = b; mmrRepaintOfficial(); }
+// ─── other printings of the same person ──────────────────────────────────────
+// The books reprint people without saying so on the earlier card: the Avengers Expansion's
+// Tony Stark is the Core Iron Man out of his armour, its Black Panther (T'Challa) is the
+// Core's again, the Spider-Verse prints four more Otto Octaviuses. Same real name (two words
+// or more, not "Unknown") or the same full name is the same person.
+let _mmrPrintings = null;
+function mmrPrintingKey(s) {
+  return String(s || '').toLowerCase().replace(/[‘’]/g, "'").replace(/\(.*?\)/g, ' ')
+    .replace(/[^a-z' ]/g, '').replace(/'/g, '').replace(/\s+/g, ' ').trim();
+}
+function mmrPrintings(id) {
+  if (!_mmrPrintings) {
+    _mmrPrintings = {};
+    const groups = {};
+    const join = (k, p) => { (groups[k] = groups[k] || []).push(p); };
+    MMR_PROFILES.forEach(p => {
+      const r = mmrPrintingKey(p.realName);
+      if (r.split(' ').length >= 2 && !/^(unknown|none|varies|not applicable)$/.test(r)) join('r:' + r, p);
+      join('n:' + String(p.name || '').toLowerCase().trim(), p);
+    });
+    Object.keys(groups).forEach(k => {
+      const g = groups[k];
+      if (g.length < 2) return;
+      g.forEach(p => {
+        const list = _mmrPrintings[p.id] = _mmrPrintings[p.id] || [];
+        g.forEach(o => { if (o.id !== p.id && list.indexOf(o) < 0) list.push(o); });
+      });
+    });
+  }
+  return (_mmrPrintings[id] || []).slice().sort((a, b) => (Object.keys(MMR_BOOKS).indexOf(a.book || 'core') - Object.keys(MMR_BOOKS).indexOf(b.book || 'core')) || a.name.localeCompare(b.name));
+}
+function mmrPrintingsHTML(id) {
+  const list = mmrPrintings(id);
+  if (!list.length) return '';
+  return '<div class="mmr-item-chips">' + list.map(o => `<button class="btn btn-secondary btn-xs" data-n="${esc(o.id)}" onclick="mmrOfficialShow(this.dataset.n)"`
+    + ` title="Open it on the Official tab">${esc(o.name)} · ${esc(mmrBook(o).short)} p.&nbsp;${esc(String(o.page))}</button>`).join('') + '</div>';
+}
+// Open one profile on the Official tab, found by its own name.
+function mmrOfficialShow(id) {
+  const p = mmrProfile(id);
+  if (!p) return;
+  _mmrOfficialQuery = p.name; _mmrOfficialKind = ''; _mmrOfficialBook = '';
+  _mmrOfficialOpen[id] = true;
+  if (typeof showTab === 'function') showTab('npcs');
+  _npcTab = 'official';
+  renderNPCs();
+}
 function mmrToggleOfficial(id) { _mmrOfficialOpen[id] = !_mmrOfficialOpen[id]; mmrRepaintOfficial(); }
 
 function mmrOfficialPanelHTML() {

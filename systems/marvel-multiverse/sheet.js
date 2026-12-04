@@ -179,10 +179,7 @@ function mmrItemReadHTML(it, opts) {
   if (it.traits && it.traits.length) h += sub('Traits') + mmrLabelListHTML(it.traits, mmrTraitRule);
   if (it.tags && it.tags.length) h += sub('Tags') + mmrLabelListHTML(it.tags, mmrTagRule);
   if (it.note) h += `<div class="mmr-eff mmr-sub"><span class="mmr-kv-k">Note</span>${esc(it.note)}</div>`;
-  if (ch && it.id && it.kind === 'Battle Suit' && mmrItemFind(ch, it.id) && !mmrItemFind(ch, it.id).lo) {
-    h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${esc(it.id)}" onclick="mmrItemToLoadout(this.dataset.i)"`
-      + ` title="Move the suit into a loadout of its own, so putting it on and taking it off is one switch">Wear as a loadout</button></div>`;
-  }
+  h += mmrSuitActsHTML(it, ch);
   return h + '</div>';
 }
 // The builder. Typing writes and draws nothing (the caret stays); adding or removing a
@@ -244,10 +241,72 @@ function mmrItemEditHTML(it, opts) {
     h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemTakePower(this.dataset.i)">Add the Iconic Item power</button></div>`;
   }
   if (checks.length) h += `<ul class="mmr-delta mmr-item-checks">${checks.map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
-  if (ch && it.kind === 'Battle Suit' && mmrItemFind(ch, it.id) && !mmrItemFind(ch, it.id).lo) {
-    h += `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${id}" onclick="mmrItemToLoadout(this.dataset.i)">Wear as a loadout</button></div>`;
-  }
+  h += mmrSuitActsHTML(it, ch);
   return h + '</div>';
+}
+// A suit's own buttons, on its card. On the base sheet: make it a loadout. In a loadout:
+// Take off when it is the one on, Put on when it is not — the switch lives where the suit is,
+// not only in the Loadouts card at the foot of the page.
+function mmrSuitActsHTML(it, ch) {
+  if (!ch || !it || !it.id || it.kind !== 'Battle Suit') return '';
+  const f = mmrItemFind(ch, it.id);
+  if (!f) return '';
+  if (!f.lo) return `<div class="mmr-add"><button class="btn btn-secondary btn-xs" data-i="${esc(it.id)}" onclick="mmrItemToLoadout(this.dataset.i)"`
+    + ` title="Move the suit into a loadout of its own, so putting it on and taking it off is one switch">Wear as a loadout</button></div>`;
+  return (ch.activeLoadout || 'base') === f.lo.id
+    ? `<div class="mmr-add"><button class="btn btn-secondary btn-xs" onclick="mmrLoadoutActivate('base')" title="Back to the base sheet">Take off</button></div>`
+    : `<div class="mmr-add"><button class="btn btn-gold btn-xs" data-n="${esc(f.lo.id)}" onclick="mmrLoadoutActivate(this.dataset.n)">Put on</button></div>`;
+}
+// The suits in loadouts that are not on: one line each, so the wardrobe is on the sheet and
+// not only on the loadout bar. Their full cards show while they are worn.
+function mmrStowedSuits(ch) {
+  if (!ch) return [];
+  const active = ch.activeLoadout || 'base';
+  const out = [];
+  mmrLoadouts(ch).forEach(l => {
+    if (l.id === active) return;
+    ((l.add && l.add.items) || []).forEach(it => { if (it && it.kind === 'Battle Suit') out.push({ it: it, lo: l }); });
+  });
+  return out;
+}
+function mmrStowedSuitsHTML(ch) {
+  return mmrStowedSuits(ch).map(x => `<div class="mmr-set mmr-item is-stowed"><div class="mmr-set-h">`
+    + `<span class="mmr-set-n">${esc(x.it.name || '(unnamed item)')}</span><span class="mmr-chip">Battle Suit</span>`
+    + `<span class="mmr-chip">Not worn</span>` + (x.it.book && x.it.page ? mmrPage(x.it.page, x.it.book) : '')
+    + `<button class="btn btn-gold btn-xs" style="margin-left:auto" data-n="${esc(x.lo.id)}" onclick="mmrLoadoutActivate(this.dataset.n)">Put on</button>`
+    + `</div></div>`).join('');
+}
+// The book's suits for a character, as the Official tab shows them: each with what its
+// wearer becomes in it.
+function mmrWearerHTML(it) {
+  const w = it && it.wearer;
+  if (!w) return '';
+  return `<div class="mmr-hint">In it, ${esc(w.who)} is Rank ${w.rank}: `
+    + MMR_ABILITY_ORDER.map(([k, n]) => n + ' ' + w.abilities[k]).join(', ')
+    + ((w.traits || []).length ? '; traits ' + esc(w.traits.join(', ')) : '') + '.</div>';
+}
+function mmrProfileSuitsHTML(id) {
+  const suits = typeof mmrProfileSuits === 'function' ? mmrProfileSuits(id) : [];
+  if (!suits.length) return '';
+  return `<div class="mmr-hint">The book prints this profile out of the armour, and the suits apart, `
+    + `to be added to it (${esc(mmrBook(suits[0]).short)} pp. 116–118). Play as ${esc(lex('hero'))} and each is a loadout: one tap to suit up, one to take it off.</div>`
+    + suits.map(it => mmrItemReadHTML(it, {}).replace(/<\/div>$/, mmrWearerHTML(it) + '</div>')).join('');
+}
+// An older copy, made before the suits came with the profile, is offered them.
+function mmrWardrobeMissing(ch) {
+  if (!ch || typeof mmrProfileSuits !== 'function') return [];
+  const have = n => mmrLoadouts(ch).some(l => ((l.add && l.add.items) || []).some(x => x && x.name === n))
+    || ((ch.sheet && ch.sheet.items) || []).some(x => x && x.name === n);
+  return mmrProfileSuits(ch.profile).filter(it => !have(it.name));
+}
+function mmrWardrobeAdd() {
+  const ch = S && S.char;
+  if (!ch || !mmrOwnSheet(ch)) return;
+  const on = ch.activeLoadout || 'base';
+  mmrGiveWardrobe(ch);
+  ch.activeLoadout = on;
+  save();
+  renderHero();
 }
 // The Items card on a sheet you own: the items, the old Iconic Weapon lines the Avengers
 // Expansion turns into items (offered, never switched for you), and the add box.
@@ -263,6 +322,7 @@ function mmrItemsCardHTML(p, ch, ed) {
     });
   }
   h += mmrItemsHTML(p.items, { edit: ed && !!ch, sheet: ch ? p : null, ch: ch });
+  h += mmrStowedSuitsHTML(ch);
   if (ed && ch) {
     h += `<div class="mmr-add"><input id="mmr-add-item" list="mmr-dl-items" placeholder="Add an item from the books, or name a new one…"`
       + ` onkeydown="if(event.key==='Enter'){event.preventDefault();mmrItemAddFrom()}">`
@@ -616,6 +676,10 @@ function mmrLoadoutBarHTML(ch) {
   h += tab('base', 'Base');
   list.forEach(l => { h += tab(l.id, l.name || 'Unnamed'); });
   h += '</div>';
+  const on = list.filter(l => l.id === active)[0];
+  if (on && ((on.add && on.add.items) || []).some(x => x && x.kind === 'Battle Suit')) {
+    h += `<button class="btn btn-secondary btn-xs" onclick="mmrLoadoutActivate('base')" title="Back to the base sheet">Take off</button>`;
+  }
   h += `<button class="btn btn-secondary btn-xs" onclick="mmrLoadoutNew()" title="Add another loadout">+</button>`;
   return h + '</div>';
 }
@@ -754,8 +818,20 @@ function mmrStatBlockBody(p, opts) {
   if (powers) h += card('mmr-wide is-powers', 'Powers', powers);
   // A player's own copy edits its items in place, the book's included (items.js); the
   // Official tab and a table's copy draw the book's box as printed.
-  if ((p.items && p.items.length) || (ed && ch)) {
-    h += card('mmr-wide is-powers', (p.items && p.items.length) ? mmrItemsTitle(p.items) : 'Iconic items & battle suits', mmrItemsCardHTML(p, ch, ed));
+  const stowed = mmrStowedSuits(ch).map(x => x.it);
+  if ((p.items && p.items.length) || (ed && ch) || stowed.length) {
+    const all = (p.items || []).concat(stowed);
+    h += card('mmr-wide is-powers', all.length ? mmrItemsTitle(all) : 'Iconic items & battle suits', mmrItemsCardHTML(p, ch, ed));
+  }
+  if (!ch && p.id) {
+    const suits = mmrProfileSuitsHTML(p.id);
+    if (suits) h += card('mmr-wide is-powers', 'Battle suits', suits);
+  }
+  if (ch) {
+    const miss = mmrWardrobeMissing(ch);
+    if (miss.length) h += card('mmr-wide', 'Battle suits', `<div class="mmr-hint">The Avengers Expansion prints ${miss.length} suit${miss.length === 1 ? '' : 's'} for this character `
+      + `(${esc(miss.map(it => it.name).join(', '))}), with what they become in each.</div>`
+      + `<div class="mmr-add"><button class="btn btn-gold btn-xs" onclick="mmrWardrobeAdd()">Add them as loadouts</button></div>`);
   }
   // Vehicles and starships the player has given this hero (shelf.js), stats from the book.
   if (ch && typeof mmrRidesCardHTML === 'function') {
@@ -768,6 +844,8 @@ function mmrStatBlockBody(p, opts) {
   if (origins.length) h += card('mmr-wide', origins.length > 1 ? 'Origins' : 'Origin', mmrLabelListHTML(origins, mmrOriginRule));
   const later = mmrProfileNotesHTML(p.id || (ch && ch.profile));
   if (later) h += card('mmr-wide', 'From later books', '<div class="mmr-defs">' + later + '</div>');
+  const printings = typeof mmrPrintingsHTML === 'function' ? mmrPrintingsHTML(p.id || (ch && ch.profile)) : '';
+  if (printings) h += card('mmr-wide', 'Also printed as', printings);
   if (ch) h += card('mmr-wide mmr-los', 'Loadouts', mmrLoadoutsCardHTML(ch));
   const story = (field, t) => ed
     ? `<textarea class="mmr-in" rows="6" oninput="mmrOwnSet('${field}',this.value)">${esc(t || '')}</textarea>`

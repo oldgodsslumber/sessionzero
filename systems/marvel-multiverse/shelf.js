@@ -132,9 +132,7 @@ function mmrItemShelfCardsHTML() {
         + (v.value !== it.value ? ` The book prints ${esc(String(it.value))}; the sheet keeps the book's number and shows both.` : '')
         + ((it.cheaper || []).length ? ' ' + it.cheaper.map(c => esc(c.who) + ' pays ' + c.value + ' (' + esc(c.why) + ')').join('; ') + '.' : '')
         + `</div>`;
-      if (it.wearer) h += `<div class="mmr-hint">In it, ${esc(it.wearer.who)} is Rank ${it.wearer.rank}: `
-        + MMR_ABILITY_ORDER.map(([k2, n2]) => n2 + ' ' + it.wearer.abilities[k2]).join(', ')
-        + ((it.wearer.traits || []).length ? '; traits ' + esc(it.wearer.traits.join(', ')) : '') + '.</div>';
+      h += mmrWearerHTML(it);
       return h;
     }, () => {
       let a = '';

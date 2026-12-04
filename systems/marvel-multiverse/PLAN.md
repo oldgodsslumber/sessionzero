@@ -491,6 +491,42 @@ this pass fixed:
   - Traits taken more times than `maxTimes` allows are flagged.
   - "Use N" isn't offered on a book's own item, whose box may omit powers.
 
+### Tony Stark's suits, taking a suit off, and other printings (2026-12-04)
+
+**Why Tony had no armour.** The Avengers Expansion splits Iron Man in two. Tony Stark
+(p. 242, Rank 2) is the man out of the armour, with no item box. His four suits are printed
+apart (pp. 116–118, "add any of them to the Tony Stark profile to produce that version of
+Iron Man"): Standard, Model Nil, Mysterium and Hulkbuster. The profile was faithful to its
+page and so carried nothing. The suits were in the catalogue with `wearer.profile:
+'tony-stark'`, but only reachable by adding one by hand. The Core Iron Man card didn't
+mention the new profile, and searching "iron man" didn't find it.
+
+**Now:**
+- `mmrProfileSuits(id)` lists the suits the book prints numbers for a character wearing.
+  `mmrCharFromProfile` → `mmrGiveWardrobe` gives a new copy every suit as its own loadout,
+  starting out of armour (`mmrSuitLoadout` builds one for any character; `mmrItemToLoadout`
+  uses it too).
+- An older copy is offered "Add them as loadouts" once.
+- The Official card draws the suits with what Tony becomes in each.
+- The Core Iron Man card and Core War Machine card carry profile notes (Avengers pp.
+  116–118), and the Official search reads a profile's suit names.
+
+**Taking a suit off.** Take off existed only in the Loadouts card at the foot of the page.
+Now:
+- The worn suit's own card has Take off.
+- Every suit not worn is listed in the items card with Put on.
+- The loadout bar has a Take off button whenever a suit is on.
+
+**Other printings.** Nothing linked a Core card to later printings of the same person. Each
+card now has "Also printed as": the same real name (two words or more, not "Unknown"), or
+the same full name, with a button that opens it on the Official tab. Examples: T'Challa,
+Clint Barton, four Otto Octaviuses, Banner's four Hulks.
+
+**Next, not done:** Bruce Banner is the same shape as Tony. The Avengers Expansion prints
+Banner (p. ?) and his Hulks (Savage, Professor, Maestro) and has rules for alternate forms.
+Giving Banner his Hulks as loadouts, the way Tony has his suits, is the natural follow-up and
+needs the alternate-form rules read first.
+
 ### Vehicles and starships on the shelf (2026-12-04)
 
 `shelf.js` (new) adds two Cast tabs beside Official: **Items** (the 88, with the arithmetic,

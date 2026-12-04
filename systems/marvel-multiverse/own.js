@@ -81,12 +81,16 @@ function mmrCharFromProfile(p) {
   const abilities = {};
   MMR_ABILITY_ORDER.forEach(([k]) => { abilities[k] = p.abilities[k].score; });
   const sheet = mmrSheetFromProfile(p);
-  return {
+  const ch = {
     systemId: SYS.id, name: p.name, profile: p.id,
     sheet: sheet, profileFields: mmrFieldRevs(sheet),
     loadouts: [], activeLoadout: 'base',
     blocks: { abilities: abilities },
   };
+  // Tony Stark (Avengers p. 242) is the man out of the armour; his suits are printed
+  // apart (pp. 116–118) and arrive as loadouts, so the copy starts able to suit up.
+  if (typeof mmrGiveWardrobe === 'function') mmrGiveWardrobe(ch);
+  return ch;
 }
 
 // ─── the migration, which matters more than any of the rest ──────────────────
