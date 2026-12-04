@@ -37,7 +37,7 @@ function check(name, fn) {
   check('a cold start asks for a universe', () => !!gateInput || 'no gate');
   check('the first screen says which game this is and what comes next', () => {
     const t = dom.window.document.getElementById('universe-modal').textContent;
-    return (/Marvel Universe/.test(t) && /128 official characters/.test(t)) || t.slice(0, 160);
+    return (/Marvel Universe/.test(t) && /210 official characters/.test(t)) || t.slice(0, 160);
   });
   check('it wears its own look, not the comic book default', () => {
     const css = fs.readFileSync(path.join(ROOT, 'core/shell.css'), 'utf8');
@@ -72,7 +72,7 @@ function check(name, fn) {
   check('a table with nobody in play opens on the official characters', () => {
     const active = dom.window.document.querySelector('.page.active');
     const cards = dom.window.document.querySelectorAll('#mmr-official-list .npc-card').length;
-    return (active.id === 'page-npcs' && cards === 128) || active.id + ', ' + cards + ' cards';
+    return (active.id === 'page-npcs' && cards === 210) || active.id + ', ' + cards + ' cards';
   });
   check('the blank sheet points at the characters rather than dead-ending', () => {
     ev("showTab('hero')");
@@ -144,11 +144,14 @@ function check(name, fn) {
   const profiles = ev('MMR_PROFILES');
   const byName = n => profiles.filter(p => p.name === n)[0];
 
-  check('all 128 profiles from Chapter 8 are present, once each', () => {
+  // The Core Rulebook's Chapter 8 and the X-Men Expansion's profiles, each row marked with
+  // its book (none = core), so a page number always says whose page it is.
+  check('all 128 core profiles and all 82 X-Men profiles are present, once each', () => {
     const ids = new Set(profiles.map(p => p.id));
-    return (profiles.length === 128 && ids.size === 128) || profiles.length + ' rows, ' + ids.size + ' ids';
+    const core = profiles.filter(p => !p.book).length, xmen = profiles.filter(p => p.book === 'xmen').length;
+    return (core === 128 && xmen === 82 && ids.size === 210) || core + ' core, ' + xmen + ' X-Men, ' + ids.size + ' ids';
   });
-  check('every profile has every number, and a page in Chapter 8', () => {
+  check('every profile has every number, and a page in its book\'s profiles chapter', () => {
     const bad = [];
     profiles.forEach(p => {
       const nums = [p.rank, p.health, p.focus, p.init, p.karma, p.healthDR, p.focusDR];
@@ -156,7 +159,7 @@ function check(name, fn) {
         nums.push(p.abilities[a].score, p.abilities[a].def, p.abilities[a].check));
       ['melee', 'agility', 'ego', 'logic'].forEach(a => nums.push(p.damage[a].mult, p.damage[a].ability));
       if (nums.some(n => typeof n !== 'number')) bad.push(p.name);
-      if (!(p.page >= 134 && p.page <= 261)) bad.push(p.name + ' page ' + p.page);
+      if (p.book ? !(p.page >= 174 && p.page <= 255) : !(p.page >= 134 && p.page <= 261)) bad.push(p.name + ' page ' + p.page);
       if (!(p.rank >= 1 && p.rank <= 6)) bad.push(p.name + ' rank ' + p.rank);
     });
     return !bad.length || bad.join(', ');
@@ -215,6 +218,29 @@ function check(name, fn) {
   check('a character can carry a second form, as printed', () =>
     /Crystalline/.test(byName('Emma Frost').formNote) || 'no note');
 
+  // The X-Men Expansion, read off its page images (tools/make-xmen-overrides.mjs says why
+  // each correction is there).
+  check('[x-men] known answers from the scans', () => {
+    const want = [
+      ['Dazzler', p => [p.book, p.page, p.abilities.ego.score, p.realName].join(), 'xmen,195,7,Alison "Ali" Blaire'],
+      ['Fantomex', p => [p.abilities.logic.check, p.damage.logic.ability].join(), '1,1'],
+      ['Black Priestess', p => p.realName, 'Selene Gallio'],
+      ['Moira MacTaggert', p => p.page, 224],
+      ['Cassandra Nova', p => p.origin, 'Mutant; Monstrous: Mummudrai'],
+    ];
+    const bad = want.filter(([n, f, v]) => !byName(n) || f(byName(n)) !== v)
+      .map(([n, f, v]) => n + ': ' + (byName(n) ? f(byName(n)) : 'missing') + ' wanted ' + v);
+    return !bad.length || bad.join(' | ');
+  });
+  check('[x-men] a power list with no heading of its own keeps the set the note gives it', () => {
+    const c = byName('Cable');
+    const tele = c.powers.filter(x => x.set === 'Teleportation').map(x => x.name);
+    return (['Blink', 'Teleport 2', 'Teleport Object', 'Teleport Together', 'Teleportal'].every(n => tele.includes(n))
+      && /Graymalkin/.test(c.formNote)) || tele.join(', ');
+  });
+  check('[x-men] no name clashes with the core, so nothing needed a book suffix', () =>
+    !profiles.some(p => p.alsoIn || /-xmen$/.test(p.id)) || 'a clash');
+
   const doc = dom.window.document;
   dom.window.confirm = () => true;
   ev("showTab('npcs');renderNPCs();");
@@ -224,7 +250,7 @@ function check(name, fn) {
 
   check('the panel opens on the official characters, all listed', () =>
     (tab('Official') && tab('Official').classList.contains('active')
-      && list() && list().querySelectorAll('.npc-card').length === 128) || 'list not drawn');
+      && list() && list().querySelectorAll('.npc-card').length === 210) || 'list not drawn');
 
   check('searching filters the list and leaves the search box alone', () => {
     const input = doc.querySelector('#npcs-content input');
@@ -245,8 +271,23 @@ function check(name, fn) {
     const t = list().textContent;
     // \s, not a space: the page reference is set with a non-breaking space so "p." and
     // the number cannot be split across a line.
-    return (/Spider-Sense/.test(t) && /Combat Reflexes/.test(t) && /Book p\.\s237/.test(t)
+    return (/Spider-Sense/.test(t) && /Combat Reflexes/.test(t) && /Core p\.\s237/.test(t)
       && /History/.test(t) && /Personality/.test(t) && /wisecracking/.test(t)) || t.slice(0, 200);
+  });
+  check('[x-men] the book filter narrows the list, and an X-Men card says whose page it is', () => {
+    const sel = [...doc.querySelectorAll('#npcs-content select')].filter(s => [...s.options].some(o => o.value === 'xmen'))[0];
+    if (!sel) return 'no book filter';
+    // The search above left "spider-man" in the box; clear it for this, then put it back.
+    const q = ev('_mmrOfficialQuery');
+    ev("_mmrOfficialQuery='';mmrBookOfficial('xmen')");
+    const n = list().querySelectorAll('.npc-card').length;
+    openCard('Blob');
+    const t = list().textContent;
+    openCard('Blob');
+    ev("mmrBookOfficial('')");
+    const all = list().querySelectorAll('.npc-card').length;
+    ev('_mmrOfficialQuery=' + JSON.stringify(q) + ';mmrRepaintOfficial()');
+    return (n === 82 && all === 210 && /X-Men p\.\s185/.test(t)) || n + ' / ' + all + ' cards; ' + t.slice(0, 160);
   });
 
   const copies = () => ev('S.npcs.filter(n=>!n.fromHero).length');
@@ -448,7 +489,17 @@ function check(name, fn) {
   // character's own particulars stuck to it still finds it.
   check('[rules] the catalogue is the whole of both lists', () => {
     const n = ev('[Object.keys(MMR_POWER_RULES).length,Object.keys(MMR_TRAIT_RULES).length,Object.keys(MMR_TAG_RULES).length].join()');
-    return n === '385,57,48' || 'powers,traits,tags = ' + n;
+    // Core 385/57/48, plus the X-Men book's 5 narrative powers, 6 traits and 8 tags
+    // (its Krakoan replaces the core's, so 7 new tags).
+    return n === '390,63,55' || 'powers,traits,tags = ' + n;
+  });
+  check('[rules] the X-Men book adds its own narrative powers, verifies Bullpen ones and updates Krakoan', () => {
+    const r = ev(`(function(){var P=MMR_POWER_RULES,T=MMR_TAG_RULES;return [
+      P['Duplicate Self']&&P['Duplicate Self'].set+'/'+P['Duplicate Self'].book,
+      Object.keys(P).filter(function(n){return P[n].book==='xmen'&&P[n].set!=='Narrative';}).length,
+      T['Krakoan']&&[T['Krakoan'].book,T['Krakoan'].updates,T['Krakoan'].corePage>0].join('/'),
+      MMR_TRAIT_RULES['Hive Mind']&&MMR_TRAIT_RULES['Hive Mind'].book].join('|');})()`);
+    return r === 'Narrative/xmen|43|xmen/core/true|xmen' || r;
   });
   check('[rules] known answers, word for word off the page', () => {
     const want = [
@@ -480,7 +531,7 @@ function check(name, fn) {
     }));
     return !bad.length || bad.slice(0, 5).join(' | ');
   });
-  check('[rules] every name on all 128 profiles finds its rule', () => {
+  check('[rules] every name on all 210 profiles finds its rule', () => {
     const miss = ev(`(function(){
       const out={powers:[],traits:[],tags:[]};
       MMR_PROFILES.forEach(function(p){

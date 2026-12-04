@@ -36,7 +36,7 @@ registerSystem({
     gm: 'Narrator',           sheet: 'Hero Sheet',
     registerWorld: 'Name Your Marvel Universe',
     universeHint: 'e.g. Earth-616, Friday Night Heroes',
-    worldNext: 'Name it once, then pick from the 128 official characters.',
+    worldNext: 'Name it once, then pick from the ' + MMR_PROFILES.length + ' official characters.',
   },
 
   // The official characters open first, because a new table has nothing else here yet.

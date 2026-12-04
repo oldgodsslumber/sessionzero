@@ -278,11 +278,62 @@ if (counts.tags !== 48) problems.push(counts.tags + ' tags, expected 48');
   });
 });
 
+// ─── the expansions ──────────────────────────────────────────────────────────
+// tools/expansions.json lists them; each one whose OCR is on disk adds to the tables:
+//   powers     a Bullpen row the core book does not print gets the expansion's page and
+//              `book`, and loses source:"expansion?" — it is verified now. The TEXT stays
+//              the Bullpen's (PLAN §3A, 2026-11-06), whatever the expansion prints.
+//   narrative  the expansion's narrative powers, in its own words: the pack had none.
+//   traits,    new ones in the expansion's words. One the core book also prints is
+//   tags       REPLACED by the expansion's text, because the later book is the update
+//              (the X-Men book rewrites Krakoan for the fall of Krakoa); `updates:'core'`
+//              says so, and the core page goes to `corePage`.
+// Every row an expansion touches carries `book`, so the sheet says whose page it is.
+const EXP = JSON.parse(fs.readFileSync(path.join(here, 'expansions.json'), 'utf8'));
+const expReport = [];
+Object.keys(EXP).filter(k => k !== '_').forEach(key => {
+  const X = EXP[key], dir = path.join(here, '..', X.dir);
+  const pf = path.join(dir, 'powers-parsed.json'), lf = path.join(dir, 'labels.json');
+  if (!fs.existsSync(pf) || !fs.existsSync(lf)) { expReport.push(key + ': no parsed entries on disk, skipped'); return; }
+  const parsed = JSON.parse(fs.readFileSync(pf, 'utf8')), labels = JSON.parse(fs.readFileSync(lf, 'utf8'));
+  let verified = 0, already = 0;
+  parsed.forEach(e => {
+    const row = e.bullpen && powers[e.bullpen];
+    if (!row) { problems.push(key + ' power with no Bullpen row: ' + e.name); return; }
+    if (row.page && !row.book) { already++; return; }       // the core book prints it too
+    row.page = e.page; row.book = key; delete row.source; verified++;
+  });
+  Object.keys(labels.narrative || {}).forEach(n => {
+    if (powers[n]) { problems.push(key + ' narrative power clashes with a power: ' + n); return; }
+    powers[n] = { set: 'Narrative', effect: labels.narrative[n].effect, page: labels.narrative[n].page, book: key };
+  });
+  const merge = (table, from, what) => Object.keys(from || {}).forEach(n => {
+    const e = from[n];
+    if (e.effect.length < 40) problems.push(key + ' ' + what + ' too short: ' + n);
+    const art = /[a-z0-9]\.[A-Z][a-z]|\.\. |[a-z]{3,}- [a-z]|[a-z]{3,}-(?:is|are|was|were|could|would)\b/.exec(e.effect);
+    if (art) problems.push(key + ' ' + what + ' still reads as OCR: ' + n + ' -> ' + JSON.stringify(art[0]));
+    const old = table[n];
+    table[n] = { effect: e.effect, page: e.page, book: key };
+    if (old) { table[n].updates = 'core'; table[n].corePage = old.page; }
+  });
+  merge(traits, labels.traits, 'trait');
+  merge(tags, labels.tags, 'tag');
+  expReport.push(`${key}: ${verified} Bullpen powers verified, ${already} already in the core, `
+    + `${Object.keys(labels.narrative || {}).length} narrative powers, ${Object.keys(labels.traits || {}).length} traits, ${Object.keys(labels.tags || {}).length} tags`);
+});
+const left = Object.keys(powers).filter(n => powers[n].source === 'expansion?');
+expReport.push(left.length + ' powers still in no book on disk: ' + JSON.stringify(left));
+
 // Every name a character out of the book actually carries has to resolve, or the sheet
 // is back to showing a bare label. The resolver in sheet.js is the same shape as this.
-const ours = fs.readFileSync(path.join(outDir, 'profiles.js'), 'utf8');
-const PROFILES = JSON.parse(ours.slice(ours.indexOf('[', ours.indexOf('MMR_PROFILES')), ours.lastIndexOf(']') + 1)
-  .replace(/,(\s*[\]}])/g, '$1'));
+const profileRows = file => {
+  const s = fs.readFileSync(path.join(outDir, file), 'utf8');
+  const open = s.indexOf('MMR_PROFILES.push(') >= 0 ? s.indexOf('(', s.indexOf('MMR_PROFILES.push(')) : s.indexOf('[', s.indexOf('MMR_PROFILES'));
+  const close = s.indexOf('MMR_PROFILES.push(') >= 0 ? s.lastIndexOf(')') : s.lastIndexOf(']');
+  return JSON.parse('[' + s.slice(open + 1, close).replace(/,(\s*[\]}])/g, '$1').replace(/,\s*$/, '') + ']');
+};
+const PROFILES = profileRows('profiles.js');
+fs.readdirSync(outDir).filter(f => /^profiles-[a-z]+\.js$/.test(f)).forEach(f => PROFILES.push(...profileRows(f)));
 // The same peeling as mmrRuleFor() in sheet.js: bracket groups come off one at a time
 // (Surprising Power (2) (Grand Illusion, Mirror Images) has two), then a colon comes off
 // what is left, then a trailing number. If the two ever disagree this report lies.
@@ -328,18 +379,20 @@ const BANNER = `//
 // mmrRuleFor() in sheet.js, never a bare index.
 `;
 
-const powersFile = `// systems/marvel-multiverse/powers.js - what a power DOES. ${counts.powers} of them.
+const powersFile = `// systems/marvel-multiverse/powers.js - what a power DOES. ${Object.keys(powers).length} of them.
 ${BANNER}`
   + emit('MMR_POWER_RULES', powers,
     '\n// set, action, duration, cost, range, trigger, rank, prereqs, effect, page.\n'
-    + '// source:"expansion?" means the Bullpen has it and this book does not print it.')
+    + '// source:"expansion?" means the Bullpen has it and no book on disk prints it.\n'
+    + '// book is the expansion whose page this is (tools/expansions.json); no book means the Core Rulebook.')
   + '\n// The printed set headings in Chapter 8, as the OCR read them, mapped to the real\n'
   + '// name. mmrSetLabel() is what applies them.\n'
   + 'const MMR_SET_FIX = ' + JSON.stringify(SET_FIX, null, 2) + ';\n';
 
 const traitsFile = `// systems/marvel-multiverse/traits.js - what a trait or tag DOES.
-// ${counts.traits} traits and ${counts.tags} tags, which is all the Core Rulebook prints.
-// The Bullpen knows more of both; those come from later books and are not invented here.
+// ${counts.traits} traits and ${counts.tags} tags from the Core Rulebook, plus each expansion's in tools/expansions.json
+// (a row with "book" is the expansion's). The Bullpen knows more of both; the rest come from
+// books not on disk and are not invented here.
 ${BANNER}`
   + emit('MMR_TRAIT_RULES', traits, '')
   + emit('MMR_TAG_RULES', tags, '')
@@ -360,9 +413,10 @@ if (problems.length) {
 }
 fs.writeFileSync(path.join(outDir, 'powers.js'), powersFile, 'utf8');
 fs.writeFileSync(path.join(outDir, 'traits.js'), traitsFile, 'utf8');
-console.log('wrote powers.js and traits.js: ' + JSON.stringify(counts));
+console.log('wrote powers.js and traits.js: ' + JSON.stringify({ powers: Object.keys(powers).length, traits: Object.keys(traits).length, tags: Object.keys(tags).length }));
+expReport.forEach(r => console.log('  ' + r));
 ['powers', 'traits', 'tags'].forEach(k => {
   const u = [...unresolved[k]];
   if (u.length) console.log('  ' + u.length + ' ' + k + ' on a profile that resolve to nothing: ' + JSON.stringify(u.slice(0, 12)));
-  else console.log('  every ' + k + ' name on all 128 profiles resolves');
+  else console.log('  every ' + k + ' name on all ' + PROFILES.length + ' profiles resolves');
 });

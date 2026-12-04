@@ -12,7 +12,16 @@
     "cybernetically",
     "webswinging",
     "starship",
-    "superhumans"
+    "superhumans",
+    "telekinetically",
+    "throneworld",
+    "abaya",
+    "nonverbally",
+    "timestream",
+    "repower",
+    "cultlike",
+    "hypermasculine",
+    "strongheaded"
   ],
   "fixes": [
     ["hand—to-hand", "hand-to-hand"],
@@ -44,6 +53,69 @@
     ["the Five- a group of powerful mutants-are", "the Five—a group of powerful mutants—are"],
     ["unpredictable ways.. Just", "unpredictable ways. Just"],
     ["goof all", "goofball"],
-    ["Svartalf eim", "Svartalfheim"]
+    ["Svartalf eim", "Svartalfheim"],
+    ["hims elfin", "himself in"],
+    ["heroS haman", "hero Shaman"],
+    ["Kwan-non's", "Kwannon's"],
+    ["15, ooo", "15,000"],
+    ["flling", "filling"],
+    [" frst ", " first "],
+    [" toa ", " to a "],
+    [" ofthe ", " of the "],
+    [" oftheir ", " of their "],
+    [" ifthe ", " if the "],
+    ["wasnt", "wasn't"],
+    ["didnt", "didn't"],
+    [" Thats ", " That's "],
+    [" rolein ", " role in "],
+    ["com-municate", "communicate"],
+    ["intelligentTechno—Organic", "intelligent Techno-Organic"],
+    ["lifeMacTaggert", "life MacTaggert"],
+    ["parents'wealth", "parents' wealth"],
+    ["parents'memories", "parents' memories"],
+    ["ladies'man", "ladies' man"],
+    [
+      "self friend\" or Doug-friend. \"",
+      "self-friend\" or \"Doug-friend.\""
+    ],
+    ["choosinga", "choosing a"],
+    ["Thisincludes", "This includes"],
+    ["althoughit's", "although it's"],
+    ["Forinstance", "For instance"],
+    ["It'sup", "It's up"],
+    ["wantthemto", "want them to"],
+    ["miniaturetinylittle", "miniature, tiny, little"],
+    ["skin—to-skin", "skin-to-skin"],
+    ["powerful mutants-could", "powerful mutants—could"],
+    ["Possessions section p.146)", "Possessions section (p. 146)"],
+    ["condition (p.139)", "condition (p. 139)"],
+    ["Resize Effects table see p.73", "Resize Effects table (see p. 73"],
+    ["Much ofthe", "Much of the"],
+    [
+      "pseudonym of\"the Blob, Dukes",
+      "pseudonym of \"the Blob,\" Dukes"
+    ],
+    [
+      "calls of \"Daken, the Japanese",
+      "calls of \"Daken,\" the Japanese"
+    ],
+    [
+      "the \"Mutant Messiah, a prophesied",
+      "the \"Mutant Messiah,\" a prophesied"
+    ],
+    [
+      "When \"Old ManLogan was",
+      "When \"Old Man Logan\" was"
+    ],
+    [
+      "words like\"dude\"and bro. \"Although",
+      "words like \"dude\" and \"bro.\" Although"
+    ],
+    [
+      "\"I,\"instead referring to himself only as\"Warlock\"or Self. \"When",
+      "\"I,\" instead referring to himself only as \"Warlock\" or \"Self.\" When"
+    ],
+    ["the battlefield..", "the battlefield."],
+    ["into a wasteland..", "into a wasteland."]
   ]
 }

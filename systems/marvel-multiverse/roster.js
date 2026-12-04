@@ -126,11 +126,12 @@ function mmrPlayProfile(id) {
 // a file. This one keeps the book's rows, the copies a table makes of them, and the
 // browser you pick one from.
 
-let _mmrOfficialQuery = '', _mmrOfficialKind = '', _mmrOfficialOpen = {};
+let _mmrOfficialQuery = '', _mmrOfficialKind = '', _mmrOfficialBook = '', _mmrOfficialOpen = {};
 
 function mmrOfficialMatches() {
   const q = _mmrOfficialQuery.trim().toLowerCase();
   return MMR_PROFILES.filter(p => (!_mmrOfficialKind || p.kind === _mmrOfficialKind)
+    && (!_mmrOfficialBook || (p.book || 'core') === _mmrOfficialBook)
     && (!q || (p.name + ' ' + (p.realName || '') + ' ' + (p.teams || '')).toLowerCase().indexOf(q) >= 0));
 }
 
@@ -144,6 +145,8 @@ function mmrOfficialCardsHTML() {
     h += `<div class="npc-card-head" onclick="mmrToggleOfficial('${esc(p.id)}')"><div class="npc-card-main">`;
     h += `<div class="npc-card-name">${esc(p.name)}</div><div class="npc-card-chips">`;
     h += `<span class="npc-chip">Rank ${esc(String(p.rank))}</span><span class="npc-chip">${esc(MMR_KIND_LABEL[p.kind] || '')}</span>`;
+    // Which book, but only for the expansions: 128 "Core" chips would be noise.
+    if (p.book) h += `<span class="npc-chip">${esc(mmrBook(p).short)}</span>`;
     if (onTable) h += `<span class="npc-chip hero">On your table</span>`;
     h += `</div></div><div class="npc-caret">▶</div></div>`;
     if (open) {
@@ -166,12 +169,16 @@ function mmrRepaintOfficial() {
 }
 function mmrFilterOfficial(q) { _mmrOfficialQuery = q; mmrRepaintOfficial(); }
 function mmrKindOfficial(k) { _mmrOfficialKind = k; mmrRepaintOfficial(); }
+function mmrBookOfficial(b) { _mmrOfficialBook = b; mmrRepaintOfficial(); }
 function mmrToggleOfficial(id) { _mmrOfficialOpen[id] = !_mmrOfficialOpen[id]; mmrRepaintOfficial(); }
 
 function mmrOfficialPanelHTML() {
   const opt = (v, t) => `<option value="${v}"${_mmrOfficialKind === v ? ' selected' : ''}>${t}</option>`;
   mmrApplyRulesPref();
-  let h = `<div style="font-size:11px;color:var(--muted);margin:-6px 0 8px">Every profile in the Core Rulebook. `
+  // The books on the shelf, named from the rows themselves so a new expansion needs no edit here.
+  const books = ['core', ...new Set(MMR_PROFILES.map(p => p.book).filter(Boolean))];
+  const bookOpt = b => `<option value="${b}"${_mmrOfficialBook === b ? ' selected' : ''}>${esc(MMR_BOOKS[b] ? MMR_BOOKS[b].short : b)}</option>`;
+  let h = `<div style="font-size:11px;color:var(--muted);margin:-6px 0 8px">Every profile in the ${esc(books.map(b => (MMR_BOOKS[b] || {}).long || b).join(' and the '))}. `
     + `Add one to your table to run or edit your own copy, or play one as your ${esc(lex('hero'))}.</div>`;
   h += `<div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">`;
   h += `<input style="flex:1 1 180px;min-width:140px" placeholder="Search ${MMR_PROFILES.length} characters" value="${esc(_mmrOfficialQuery)}" oninput="mmrFilterOfficial(this.value)">`;
@@ -179,6 +186,7 @@ function mmrOfficialPanelHTML() {
   // styles, so left to itself it took a whole row and pushed the filters into a stack
   // of full-width bars.
   h += `<select style="flex:0 0 auto;width:auto" onchange="mmrKindOfficial(this.value)">${opt('', 'Everyone')}${opt('hero', 'Heroes')}${opt('villain', 'Villains')}${opt('other', 'Others')}</select>`;
+  if (books.length > 1) h += `<select style="flex:0 0 auto;width:auto" onchange="mmrBookOfficial(this.value)"><option value="">All books</option>${books.map(bookOpt).join('')}</select>`;
   h += mmrRulesBtnHTML() + `</div>`;
   h += `<div class="npc-grid" id="mmr-official-list">${mmrOfficialCardsHTML()}</div>`;
   return h;

@@ -1,13 +1,18 @@
 // One-shot: .book/profiles.json -> profiles.js, the file that ships. Stats, labels, History
 // and Personality; no art. Refuses to write while a doubt stands.
 //
-// usage: node tools/build-profiles.mjs <.book dir> <out file>
+// usage: node tools/build-profiles.mjs <.book dir> <out file>                 (the Core Rulebook)
+//        node tools/build-profiles.mjs <.book-xmen dir> <out file> xmen     (an expansion)
+// An expansion's file ADDS to MMR_PROFILES (it loads after profiles.js and before own.js
+// freezes the list), and every row carries `book`, so a page number says whose page it is.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildVocab, cleanParagraph, suspects } from './prose.mjs';
 
-const [, , bookDir, outFile] = process.argv;
+const [, , bookDir, outFile, bookKey] = process.argv;
+const BOOKS = { xmen: 'X-Men Expansion' };
+if (bookKey && !BOOKS[bookKey]) throw new Error('unknown book ' + bookKey);
 const P = JSON.parse(fs.readFileSync(path.join(bookDir, 'profiles.json'), 'utf8'));
 
 const vocab = buildVocab(path.join(bookDir, 'book.txt'), path.join(bookDir, 'words.txt'));
@@ -32,6 +37,8 @@ const WORDS = {
 const NAME_FIX = {
   'MISTYKNIGHT': 'Misty Knight', 'A.I.M.AGENT': 'A.I.M. Agent', 'S.H.I.E.L.D.AGENT': 'S.H.I.E.L.D. Agent',
   'DOCTOR OCTOPUS (OTTO OCTAVIUS)E': 'Doctor Octopus (Otto Octavius)',
+  'NOCTURNE(EARTH-2182)': 'Nocturne (Earth-2182)', 'MASTER OF THE WORLD': 'Master of the World',
+  'MOIRA MACTAGGERT': 'Moira MacTaggert',
 };
 function titleName(raw) {
   const u = String(raw).toUpperCase().trim();
@@ -46,16 +53,27 @@ function titleName(raw) {
 }
 const SET_WORDS = /[A-Za-z]+/g;
 function titleSet(raw) {
-  return String(raw).replace(/\*/g, '').replace(/ELEMENTAL CONTROLS/i, 'ELEMENTAL CONTROL').trim()
+  return String(raw).replace(/\*/g, '').replace(/ELEMENTAL CONTROLS/i, 'ELEMENTAL CONTROL').replace(/^ILLUSIONS\b/i, 'ILLUSION').trim()
     .replace(SET_WORDS, w => w[0].toUpperCase() + w.slice(1).toLowerCase());
 }
 function tidy(s) {
-  return String(s || '').replace(/(?<=[a-z])\.(?=[A-Z][a-z])/g, ', ').replace(/(?<=[A-Z]\.)(?=[A-Z][a-z])/g, ' ').replace('S.H.I.E.L.D. U.S.', 'S.H.I.E.L.D., U.S.').replace(/,(?=\S)/g, ', ').replace(/:(?=\S)/g, ': ')
+  return String(s || '').replace(/(?<=[a-z])\.(?=[A-Z][a-z])/g, ', ').replace(/(?<=[A-Z]\.)(?=[A-Z][a-z])/g, ' ').replace('S.H.I.E.L.D. U.S.', 'S.H.I.E.L.D., U.S.').replace(/,(?=\S)/g, ', ').replace(/:(?=\S)/g, ': ').replace(/;(?=\S)/g, '; ')
+    .replace(/([a-z])- ([a-z])/g, '$1$2')            // a line-end hyphen: "Brotherhood of Evil Mu- tants"
     .replace(/\s+/g, ' ').trim() || null;
+}
+// A list (teams, origins) wraps across lines, and the scan loses the comma at the wrap:
+// "X-MenX-Corp", "S.H.I.E.L.DX-Men", "Magic: SorceryMutant", "Horsemen of Apocalypse Quiet Council".
+function tidyList(s) {
+  const t = String(s || '')
+    .replace(/S\.H\.I\.E\.L\.D\.?(?=[A-Z])/g, 'S.H.I.E.L.D., ')
+    .replace(/([a-z)])(?=[A-Z])/g, '$1, ')
+    .replace(/(?<=[A-Za-z]) (?=(?:Quiet Council|Beta Flight|Gamma Flight)\b)/g, ', ');
+  return tidy(t);
 }
 // OCR loses quote marks and the spaces round them: Matthew Matt"Murdock, Susan"Sue"Storm.
 function tidyName(s) {
   const t = String(s || '').trim(), n = (t.match(/"/g) || []).length;
+  if (/\bSt\.(?=[A-Z])/.test(t)) return tidyName(t.replace(/\bSt\.(?=[A-Z])/g, 'St. '));   // "St.Croix", "St.John"
   if (n === 2) return t.replace(/\s*"\s*([^"]+?)\s*"\s*/, ' "$1" ').trim();
   if (n === 1) return t.replace(/(\S+?)\s*"\s*/, '"$1" ').trim();
   return t;
@@ -68,26 +86,49 @@ const rows = P.map(p => {
   const tags = p.tags.join('|');
   const kind = /(^|\|)Heroic/.test(tags) ? 'hero' : /(^|\|)Villainous/.test(tags) ? 'villain' : 'other';
   const row = {
-    id: slug(name), name, page: p.page, kind, rank: p.rank, karma: p.karma == null ? 0 : p.karma,
+    id: slug(name), name, page: p.page, ...(bookKey ? { book: bookKey } : {}), kind, rank: p.rank, karma: p.karma == null ? 0 : p.karma,
     health: p.health, healthDR: p.healthDR, focus: p.focus, focusDR: p.focusDR,
     init: p.init, initEdge: p.initEdge, speeds: p.speeds,
     abilities: p.abilities, damage: p.damage,
-    realName: tidyName(p.bio['Real Name']).replace(/\(a\.k\.a[.,]\s*/, '(a.k.a. '), origin: tidy(p.bio.Origin), occupation: tidy(p.bio.Occupation),
-    size: tidy(p.bio.Size), teams: tidy(p.bio.Teams), base: tidy(p.bio.Base),
+    realName: tidyName(p.bio['Real Name']).replace(/\(a\.k\.a[.,]\s*/, '(a.k.a. '), origin: tidyList(p.bio.Origin), occupation: tidy(p.bio.Occupation),
+    size: tidy(p.bio.Size), teams: tidyList(String(p.bio.Teams || '').replace(/(\w)'(?=[A-Z])/g, "$1' ")), base: tidy(p.bio.Base),
     history: prose(p.history), personality: prose(p.personality),
     traits: p.traits.map(spaced), tags: p.tags.map(spaced),
     powers: p.powers.map(x => ({ set: titleSet(x.set), name: spaced(x.name + (x.note ? (/^[(\[]/.test(x.note) ? ' ' : ': ') + x.note : '')) })),
   };
+  // A hand-written note in the overrides wins; otherwise what the page prints: its Alternate
+  // Form section (the key to any "5/6" in the stat block), then any "Note:" with the powers.
   if (p.formNote) row.formNote = p.formNote;
+  else {
+    const parts = [...(p.altForm && p.altForm.length ? [prose(p.altForm)] : []), ...(p.notes || []).map(n => prose([[n]]))];
+    if (parts.length) row.formNote = parts.join('\n\n');
+  }
   Object.keys(row).forEach(k => { if (row[k] === null || row[k] === undefined) row[k] = ''; });
   return row;
 });
 rows.forEach(r => suspects(r.history + ' ' + r.personality, vocab).forEach(w => rare.set(w, r.page)));
+// A hero printed in both books is two different write-ups (the X-Men book's Wolverine is not
+// the core's), so both ship; the expansion's id carries the book to stay unique.
+if (bookKey) {
+  const core = fs.readFileSync(path.join(here, '..', 'profiles.js'), 'utf8');
+  const coreIds = new Set([...core.matchAll(/\{"id":"([^"]+)"/g)].map(m => m[1]));
+  rows.forEach(r => { if (coreIds.has(r.id)) { r.alsoIn = 'core'; r.id += '-' + bookKey; } });
+}
 const ids = new Set(rows.map(r => r.id));
 if (ids.size !== rows.length) throw new Error('duplicate ids');
 
 const body = rows.map(r => '  ' + JSON.stringify(r)).join(',\n');
-const out = `// systems/marvel-multiverse/profiles.js — the Core Rulebook's character profiles (Chapter 8).
+const out = bookKey ? `// systems/marvel-multiverse/profiles-${bookKey}.js — the ${BOOKS[bookKey]}'s character profiles.
+// GENERATED by tools/build-profiles.mjs. To correct a row, edit tools/profile-overrides-${bookKey}.json.
+//
+// Loads after profiles.js and ADDS to its list. Numbers are as printed, including the book's
+// own inconsistencies; the overrides file lists each one, checked against the page.
+// page is the printed page number in this book; alsoIn:'core' marks a hero the Core
+// Rulebook also prints (a different write-up, so both ship).
+MMR_PROFILES.push(
+${body},
+);
+` : `// systems/marvel-multiverse/profiles.js — the Core Rulebook's character profiles (Chapter 8).
 // GENERATED by tools/build-profiles.mjs. To correct a row, edit tools/profile-overrides.json.
 //
 // Numbers are as printed in the corrected (text PDF) printing, including the book's own

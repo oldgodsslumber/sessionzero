@@ -19,9 +19,21 @@ const squash = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const ABIL = ['melee', 'agility', 'resilience', 'vigilance', 'ego', 'logic'];
 
 // ── names the labels may resolve to ──────────────────────────────────────────
-const POWER_NAMES = Object.keys(bullpen.powersData);
-const TRAIT_NAMES = Object.keys(bullpen.traitsData);
-const TAG_NAMES = Object.keys(bullpen.tagsData);
+// Narrative powers (the X-Men book's Restart, Duplicate Self...) sit in their own Bullpen
+// table; a profile lists them under a NARRATIVE heading like any other power. An expansion's
+// own labels.json (tools/label-entries.mjs) adds the traits and tags it defines.
+const LABELS_FILE = path.join(bookDir, 'labels.json');
+const BOOK_LABELS = fs.existsSync(LABELS_FILE) ? JSON.parse(fs.readFileSync(LABELS_FILE, 'utf8')) : {};
+// Only the book's OWN narrative powers: the Bullpen's whole table includes "Multiversal", which
+// swallowed the core's "Omniversal Travel (Multiversal)" heading as a power.
+const POWER_NAMES = [...Object.keys(bullpen.powersData), ...Object.keys(BOOK_LABELS.narrative || {})];
+const TRAIT_NAMES = [...Object.keys(bullpen.traitsData), ...Object.keys(BOOK_LABELS.traits || {})];
+const TAG_NAMES = [...Object.keys(bullpen.tagsData), ...Object.keys(BOOK_LABELS.tags || {})];
+// Elemental Control's elements, plus the two the X-Men book adds (p. 154).
+const ELEMENTS = new Set(Object.keys(bullpen.ELEMENT_TYPES || {}).concat(['Chemical', 'Toxin', 'Energy', 'Fire', 'Ice', 'Air', 'Earth', 'Water', 'Sound', 'Electricity', 'Force', 'Hellfire', 'Light', 'Darkness']).map(squash));
+// The power-set names, for headings the OCR read in mixed case ("POwer COnTrOL").
+const SET_KEYS = new Set(Object.values(bullpen.powersData).flatMap(p => String(p.set || '').split(',')).map(squash)
+  .concat(['NARRATIVE', 'NARRATIVEPOWER', 'NARRATIVEPOWERS']));
 const POWER_KEYS = new Map(POWER_NAMES.map(n => [squash(n), n]));
 const LABEL_KEYS = new Map([...TRAIT_NAMES, ...TAG_NAMES].map(n => [squash(n), n]));
 
@@ -32,7 +44,9 @@ const POWER_ALIAS = {
   // The book prints these without a number, so the first in the sequence is the reading.
   'Heightened Senses': 'Heightened Senses 1', 'Elemental Protection': 'Elemental Protection 1',
 };
-const LABEL_ALIAS = { 'Font of Knowledge': 'Font of Information', 'Tech-Reliance': 'Tech Reliance' };
+const LABEL_ALIAS = { 'Font of Knowledge': 'Font of Information', 'Tech-Reliance': 'Tech Reliance',
+  // The X-Men book's spellings of Bullpen rows.
+  'Dependent': 'Dependents', 'Signature Weapons': 'Signature Weapon' };
 // Printed on a profile and absent from the Bullpen's lists; kept as printed.
 const PRINTED_LABELS = ['Prescription Pad'];
 const CANON_POWER = new Map(POWER_NAMES.map(n => [squash(n), n]));
@@ -43,7 +57,12 @@ Object.keys(LABEL_ALIAS).forEach(k => CANON_LABEL.set(squash(k), LABEL_ALIAS[k])
 function repair(t) {
   return String(t)
     // The scan's OCR dropped the opening bracket; the text PDF keeps it, so only add a missing one.
-    .replace(/^(.*?)\s*\(?\s*(\d+ points to shatter\))$/, '$1 ($2')
+    .replace(/^(.*?)\s*\(?\s*(\d+ points to shatter)\)?$/, '$1 ($2)')
+    // The X-Men scan glues a tier to its name ("Protection2", "Sturdy2") and loses the
+    // opening bracket of a note ("Extended Reach 1Tongue Only)", "Flight 1 except for Queens)").
+    .replace(/([a-z])(\d)\b/g, '$1 $2')
+    .replace(/^(.*?\s\d)\s*([A-Za-z][^()]*\))$/, '$1 ($2')
+    .replace(/^(Surprising Power)\s*(\d)\b/, '$1 ($2)')
     .replace(/\bBig\s*\(?\s*Reach\s*(\d)\)?/, 'Big (Reach $1)')
     .replace(/^Grow 1\s*permanently Huge size;\s*Reach 5\)$/, 'Grow 1 (permanently Huge size; Reach 5)')
     .replace(/^[.\s]+/, '').replace(/\s+/g, ' ').trim();
@@ -56,16 +75,26 @@ function resolveOne(t, canon) {
   return { name, note };
 }
 // One OCR line can hold two entries when the columns sat close together, so try each split.
+// Memoised: an unreadable line of twenty words is 2^19 splits without it (the X-Men book's
+// long OCR'd labels hung the parse), and a few hundred with it.
+const _resolved = new WeakMap();
 function resolveAll(text, canon) {
-  const t = repair(text), one = resolveOne(t, canon);
-  if (one) return [one];
-  const words = t.split(' ');
-  for (let i = 1; i < words.length; i++) {
-    const a = resolveAll(words.slice(0, i).join(' '), canon);
-    const b = a && resolveAll(words.slice(i).join(' '), canon);
-    if (a && b) return [...a, ...b];
+  if (!_resolved.has(canon)) _resolved.set(canon, new Map());
+  const memo = _resolved.get(canon), t = repair(text);
+  if (memo.has(t)) return memo.get(t);
+  let res = null;
+  const one = resolveOne(t, canon);
+  if (one) res = [one];
+  else {
+    const words = t.split(' ');
+    for (let i = 1; i < words.length && !res; i++) {
+      const a = resolveAll(words.slice(0, i).join(' '), canon);
+      const b = a && resolveAll(words.slice(i).join(' '), canon);
+      if (a && b) res = [...a, ...b];
+    }
   }
-  return null;
+  memo.set(t, res);
+  return res;
 }
 function resolveList(list, canon, fix) {
   const out = [], bad = [];
@@ -97,6 +126,8 @@ const find = (rows, word) => rows.find(r => r.t.replace(/\s/g, '').toUpperCase()
 const isHead = t => {
   const letters = t.replace(/[^A-Za-z]/g, '');
   const upper = letters.replace(/[^A-Z]/g, '');
+  // A set's own name is a heading however the OCR cased it; no power shares a set's name.
+  if (SET_KEYS.has(squash(t.replace(/\(.*$/, '')))) return true;
   return /^[A-Za-z(]/.test(t) && letters.length > 2 && upper.length / letters.length >= 0.7;
 };
 
@@ -155,12 +186,15 @@ function bioSections(rows, bioX, bottom) {
   const mid = l => (l.y0 + l.y1) / 2;
   const gaps = lines.slice(1).map((l, i) => mid(l) - mid(lines[i])).filter(g => g > 10 && g < 60).sort((a, b) => a - b);
   const pitch = gaps[gaps.length >> 1] || 22;
-  const out = { history: [], personality: [] };
+  const out = { history: [], personality: [], altForm: [] };
   let cur = null, prev = null, paras = null;
   lines.forEach(l => {
     const k = squash(l.t);
     if (k === 'HISTORY') { cur = 'history'; paras = out.history; prev = null; return; }
     if (k === 'PERSONALITY') { cur = 'personality'; paras = out.personality; prev = null; return; }
+    // The rules for a second form ("Numbers after a slash are for her Penance form") are the
+    // reading key to the stat block, so they become the profile's form note.
+    if (k === 'ALTERNATEFORM' || k === 'ALTERNATEFORMS') { cur = 'altForm'; paras = out.altForm; prev = null; return; }
     if (isSectionHead(l.t)) { cur = null; return; }
     if (!cur) return;
     // A paragraph break leaves a visible gap, and only ever follows the end of a sentence.
@@ -188,16 +222,31 @@ function parseText(pdf, box) {
   const bioRows = rows.filter(r => r.x0 >= bioX && r.y0 > (bioHead ? bioHead.y1 - 4 : 140) && r.y0 < (hist ? hist.y0 : 420))
     .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
   const bioText = bioRows.map(r => r.t).join(' ').replace(/\s+/g, ' ');
-  const FIELDS = ['Real Name', 'Height', 'Weight', 'Gender', 'Eyes', 'Hair', 'Size', 'Distinguishing Features', 'Occupation', 'Origin', 'Teams', 'Base'];
+  const FIELDS = ['Real Name', 'Height', 'Weight', 'Gender', 'Eyes', 'Hair', 'Size', 'Distinguishing Features', 'Occupation', 'Origin', 'Teams', 'Team', 'Base'];
+  // The X-Men book prints "Team:" where the core prints "Teams:"; both mean the same field.
+  // The X-Men scan loses the colon after a label now and then ("Real Name Jubilation Lee",
+  // "Real NameVaries"), so a label with no colon still counts when a capital or a digit
+  // follows it. Labels are capitalised, so "skin and hair" in a description never matches.
+  // Except "Team", which is also a word in team names ("Team X").
+  const COLON = '(?:\\s*:\\s*|\\s*(?=[A-Z0-9]))';
+  const label = x => '(?<![A-Za-z])' + x.replace(' ', '\\s*') + '(?![a-z])' + (x === 'Team' ? '\\s*:\\s*' : COLON);
   FIELDS.forEach((f, i) => {
-    const rest = FIELDS.filter(x => x !== f).map(x => x.replace(' ', '\\s*')).join('|');
-    const m = new RegExp(f.replace(' ', '\\s*') + '\\s*:\\s*(.*?)(?=\\s*(?:' + rest + ')\\s*:|$)').exec(bioText);
+    const rest = FIELDS.filter(x => x !== f).map(label).join('|');
+    const m = new RegExp(label(f) + '(.*?)(?=\\s*(?:' + rest + ')|$)').exec(bioText);
     if (m) res.bio[f] = m[1].trim();
   });
+  // The OCR sometimes loses the colon after a label, leaving "Mutant TeamsExcalibur, X-Men"
+  // as the origin. A label glued to a capital is still a label.
+  Object.keys(res.bio).forEach(k => {
+    const m = /^(.*?)\s*(?<![A-Za-z])(Teams?|Base|Gender|Size)(?=[A-Z])(.*)$/.exec(res.bio[k]);
+    if (m && !res.bio[m[2]]) { res.bio[k] = m[1].trim(); res.bio[m[2]] = m[3].trim(); }
+  });
+  if (res.bio.Team && !res.bio.Teams) res.bio.Teams = res.bio.Team;
+  delete res.bio.Team;
 
   const powersHead = rows.filter(r => r.t.trim() === 'POWERS' && r.y0 > 700)[0];
   const secs = bioSections(rows, bioX, powersHead ? powersHead.y0 : 1830);
-  res.history = secs.history; res.personality = secs.personality;
+  res.history = secs.history; res.personality = secs.personality; res.altForm = secs.altForm;
 
   // Speeds: "Run/Climb/Jump: 6" and the like, inside the Speed box.
   const speedHead = find(rows, 'SPEED');
@@ -232,13 +281,17 @@ function parseText(pdf, box) {
   const pow = rows.filter(r => r.y0 > (pHead ? pHead.y1 - 4 : 1170) && r.y1 < 1815 && r.x0 > 470 + dx
     && r.x1 < 1400 + dx && !/^\d{1,3}$/.test(r.t.trim()) && !/CHARACTERS?|CTERS|ACTERS/.test(r.t));
   const heads = pow.filter(r => isHead(r.t.trim()) && !POWER_KEYS.has(squash(r.t)));
+  // Columns come from where ALL the lines start, not only the headings: a column with no
+  // heading of its own continues the set at the foot of the column before it (Cable's
+  // third column is still Telepathy), so the set carries across, left to right.
+  const starts = [...new Set(pow.map(r => Math.round(r.x0)))].sort((a, b) => a - b);
   const colX = [];
-  heads.forEach(h => { if (!colX.some(x => Math.abs(x - h.x0) < 60)) colX.push(h.x0); });
-  colX.sort((a, b) => a - b);
+  starts.forEach(x => { if (!colX.length || x - colX[colX.length - 1] > 120) colX.push(x); });
   const colOf = r => { let c = 0; colX.forEach((x, i) => { if (r.x0 >= x - 30) c = i; }); return c; };
+  let cur = null;
   colX.forEach((x, ci) => {
     const inCol = pow.filter(r => colOf(r) === ci).sort((a, b) => a.y0 - b.y0);
-    let cur = null, buf = [];
+    let buf = [];
     const flush = () => {
       if (!cur) return;
       joinWraps(buf, t => POWER_KEYS.has(squash(t)) || POWER_KEYS.has(squash(String(t).split(':')[0]))
@@ -249,11 +302,23 @@ function parseText(pdf, box) {
       if (heads.includes(r)) {
         const t = r.t.trim();
         if (t.startsWith('(') && cur && !buf.length) { cur += ' ' + t; return; }
+        // An element on its own line under ELEMENTAL CONTROL is the qualifier, its brackets lost.
+        if (ELEMENTS.has(squash(t)) && cur && /CONTROLS?$/i.test(cur) && !buf.length) { cur += ' (' + t + ')'; return; }
         flush(); cur = t; return;
       }
       buf.push(r);
     });
     flush();
+  });
+  // A "Note:" paragraph printed with the powers (Havok's suit, Rogue's touch, the Cuckoos)
+  // wraps onto whatever power sits above it. It is the character's rule, not a power: split
+  // it off and keep it as the profile's note.
+  res.notes = [];
+  res.powers = res.powers.flatMap(x => {
+    const m = /^(.*?)\s*\bNote\b\s*:?\s*(.+)$/.exec(x.name);
+    if (!m) return [x];
+    res.notes.push(m[2].trim());
+    return m[1].trim() ? [{ ...x, name: m[1].trim() }] : [];
   });
   return res;
 }
@@ -330,6 +395,20 @@ function checkProfile(p) {
     const base = squash(String(l).split(/[:(]/)[0]);
     if (!LABEL_KEYS.has(squash(l)) && !LABEL_KEYS.has(base)) w.push(`label? "${l}"`);
   });
+  // A power filed under the wrong heading resolves fine and ships wrong, so compare the
+  // heading with the set the catalogue gives the power. A headless column (Cable's third,
+  // still Telepathy) and a missed heading (Gambit's BASIC) both showed up only here.
+  if (process.env.MMR_SETCHECK !== '0') p.powers.forEach(x => {
+    const row = bullpen.powersData[x.name];
+    if (!row || !x.set) return;
+    const head = squash(String(x.set).replace(/\(.*$/, '').replace(/CONTROLS\b/i, 'CONTROL'));
+    const sets = String(row.set || '').split(',').map(s => squash(s.replace(/:.*$/, '')));
+    // Powers the books print under a second set that the catalogue does not record.
+    const CROSS = { 'Banging Heads': ['SUPERSTRENGTH'], 'Astral Form': ['TELEPATHY'], 'Do This All Day': ['SHIELDBEARER'] };
+    (CROSS[x.name] || []).forEach(s => sets.push(s));
+    const ok = head === 'BASIC' ? sets.includes('STANDARD') : sets.includes(head) || sets.includes(head.replace(/S$/, '')) || sets.includes('STANDARD');
+    if (!ok) w.push(`set? "${x.name}" under ${x.set}, catalogue says ${row.set}`);
+  });
   if (!p.powers.length && !/CIVILIAN/i.test(p.name)) w.push('no powers read');
   if (!p.history.length) w.push('no history read');
   if (!p.personality.length) w.push('no personality read');
@@ -358,7 +437,7 @@ for (const pdf of Object.keys(boxes).map(Number).sort((a, b) => a - b)) {
     focus: num(b.focus), focusDR: dr(b.focusDR),
     init: num(b.init), initEdge: /E\s*$/i.test(String(b.init[0] || '')),
     abilities, damage, speeds: t.speeds, bio: t.bio,
-    traits: t.traits, tags: t.tags, powers: t.powers,
+    traits: t.traits, tags: t.tags, powers: t.powers, notes: t.notes, altForm: t.altForm,
     history: t.history, personality: t.personality,
   };
   p.witness = witnessCheck(pdf, b, p);

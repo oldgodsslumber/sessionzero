@@ -299,6 +299,48 @@ Power TEXT still comes from the Bullpen, as decided 2026-11-06.
 `node tools/build-profiles.mjs .book profiles.js`. The second refuses to write while any
 doubt stands. Corrections go in the overrides file, never in `profiles.js`.
 
+### The X-Men Expansion (2026-12-03)
+
+**82 profiles** (printed pp. 174–255) in `profiles-xmen.js`, which loads after `profiles.js`
+and pushes onto the same list. Every row carries `book:'xmen'`; a row with no `book` is the
+core's. Pages say whose page they are: "X-Men p. 187" on the sheet, "X-Men Expansion p. 187"
+on paper, and an X-Men chip and an "All books" filter on the Official tab. No name clashes
+with the core, so no ids needed the `-xmen` suffix that `build-profiles.mjs` would add.
+
+**The PDF is a scan whose text layer is unusable** (an invisible OCR font with fake spacing),
+so pages are rendered and OCR'd: `tools/ocrrender.py` (rapidocr, in the venv at
+`D:\claudecode\marvel-ocr\venv`) into the core scan's pixel space, then `order.js` → `book.txt`.
+The purchase watermark is printed on every page: `ocrrender.py` drops it by position and by
+pattern, and nothing from it may reach the repo. Number boxes: `tools/boxes.py` with the
+book's shift `12,0,-8`.
+
+**Parser changes** (all generic; the core's output changed in two places, both fixes:
+Professor X's Telepathy powers now come in column order, and "Mu- tants" is "Mutants"):
+columns found from line starts, a headless column continues the previous set, set names in
+any case, a set check against the catalogue, "Note:" and ALTERNATE FORM text captured into
+`formNote`, bio labels without colons.
+
+**Overrides:** `tools/make-xmen-overrides.mjs` writes `profile-overrides-xmen.json` (25 entries,
+reasons beside each). Two are the book's own gaps: Fantomex prints a blank Logic check and
+damage ability (filled with 1, the rules' value for score 1), and Rictor prints a stray "Traits"
+bullet. Cable's Teleportation list sits under his Graymalkin note with no heading.
+
+**Rules:** `tools/expansions.json` says where the book's traits, tags and narrative powers are;
+`tools/label-entries.mjs xmen` and `tools/power-entries.mjs .book-xmen 159-172` read them.
+`build-rules.mjs` then marks 43 Bullpen powers as printed in this book (page + `book`, text
+still the Bullpen's per §3A), adds 5 narrative powers, 6 traits and 8 tags in the book's own
+words, and replaces Krakoan with the X-Men book's text (`updates:'core'`, `corePage`).
+21 `expansion?` powers remain, from books not on disk.
+
+**Open, for the owner:** the X-Men book's power text is often fuller than the Bullpen's
+(Cure-All, Detect Supers), and the Bullpen's Power Slider carries criteria from later books.
+§3A says the Bullpen wins; that stands until the owner says otherwise.
+
+**Regenerating:** `node tools/make-xmen-overrides.mjs`, then
+`node tools/parse-profiles.mjs .book-xmen tools/profile-overrides-xmen.json`, then
+`node tools/build-profiles.mjs .book-xmen profiles-xmen.js xmen`, then
+`node tools/build-rules.mjs .book .`.
+
 ---
 
 ### The rules text, brought forward out of M1 (2026-11-07)

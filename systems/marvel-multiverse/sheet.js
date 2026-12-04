@@ -143,7 +143,20 @@ function mmrChip(label, value) {
   if (value === null || value === undefined || value === '') return '';
   return `<span class="mmr-chip"><span class="mmr-chip-k">${esc(label)}</span>${esc(String(value))}</span>`;
 }
-function mmrPage(n) { return n ? `<span class="mmr-page">p.&nbsp;${esc(String(n))}</span>` : ''; }
+// The books a page number can belong to. A row with no `book` is the Core Rulebook's.
+const MMR_BOOKS = { core: { short: 'Core', long: 'Core Rulebook' }, xmen: { short: 'X-Men', long: 'X-Men Expansion' } };
+// A player's copy keeps `page` but not `book` (own.js copies the playable fields only), so
+// pass the character too and the book comes from the profile it was copied from.
+const mmrBook = (row, ch) => {
+  const src = ch && ch.profile && typeof mmrProfile === 'function' ? mmrProfile(ch.profile) : null;
+  return MMR_BOOKS[(row && row.book) || (src && src.book) || 'core'] || MMR_BOOKS.core;
+};
+// A rule's page. Core rows say only "p." as they always have; an expansion's says whose page.
+function mmrPage(n, book) {
+  if (!n) return '';
+  const b = book && book !== 'core' && MMR_BOOKS[book] ? MMR_BOOKS[book].short + ' ' : '';
+  return `<span class="mmr-page">${esc(b)}p.&nbsp;${esc(String(n))}</span>`;
+}
 
 // One tile per number you read every round. A grid of tiles rather than a column of
 // rows: four short facts do not need four full-width lines.
@@ -289,7 +302,7 @@ function mmrPowerCardHTML(printedName, ed) {
   if (!r) return '';          // an empty name in a hand-typed list
   const u = r.rule || {};
   let h = '<div class="mmr-pow">';
-  h += `<div class="mmr-pow-h"><span class="mmr-pow-n">${esc(r.name)}</span>${mmrPage(u.page)}`
+  h += `<div class="mmr-pow-h"><span class="mmr-pow-n">${esc(r.name)}</span>${mmrPage(u.page, u.book)}`
     // The printed name, not the resolved one: removing is removing the row on the
     // sheet, which may carry its own particulars — "Elemental Protection 3 (30 points)".
     + (ed ? mmrRmBtn('powers', printedName) : '') + '</div>';
@@ -327,7 +340,7 @@ function mmrLabelListHTML(names, lookup, ed, kind) {
     if (!r) return;
     const u = r.rule || {};
     h += '<div class="mmr-def">';
-    h += `<div class="mmr-def-h"><span class="mmr-def-n">${esc(r.name)}</span>${mmrPage(u.page)}`
+    h += `<div class="mmr-def-h"><span class="mmr-def-n">${esc(r.name)}</span>${mmrPage(u.page, u.book)}`
       + (ed && kind ? mmrRmBtn(kind, raw) : '') + '</div>';
     if (r.note) h += `<div class="mmr-pow-note">${esc(r.note)}</div>`;
     if (u.effect) h += `<div class="mmr-eff">${esc(u.effect)}</div>`;
@@ -473,7 +486,7 @@ function mmrStatBlockHTML(p, opts) {
     + `<span class="mmr-rank">Rank ${esc(String(p.rank))}</span>`
     + `<span class="mmr-kind">${esc(MMR_KIND_LABEL[p.kind] || '')}</span>`
     + (ch && mmrLoadoutName(ch) ? `<span class="mmr-lo-now">${esc(mmrLoadoutName(ch))}</span>` : '')
-    + (p.page ? `<span class="mmr-page">Book p.&nbsp;${esc(String(p.page))}</span>` : '')
+    + (p.page ? `<span class="mmr-page">${esc(mmrBook(p, ch).short)} p.&nbsp;${esc(String(p.page))}</span>` : '')
     + '</div>'
     // The Official tab keeps one switch above the whole shelf, so a card inside it must
     // not add a second one of its own.
@@ -608,7 +621,7 @@ function mmrSheetPrintHTML(ch) {
 
   let h = `<div class="pr-note">Rank ${E(String(p.rank))} · ${E(MMR_KIND_LABEL[p.kind] || '')}`
     + (lo ? ' · ' + E(lo) : '')
-    + (p.page ? ' · Core Rulebook p. ' + E(String(p.page)) : '')
+    + (p.page ? ' · ' + E(mmrBook(p, ch).long) + ' p. ' + E(String(p.page)) : '')
     + (mmrLoadouts(ch).length > 1 || (mmrLoadouts(ch).length === 1 && !lo)
       ? '<br>Other loadouts: ' + E(mmrLoadouts(ch).filter(l => l.name !== lo).map(l => l.name || 'Unnamed').join(', '))
       : '')
