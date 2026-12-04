@@ -13,6 +13,7 @@ const BOOKS = {
   spiderverse: { n: 97, pages: [156, 252] },
   xmen: { n: 82, pages: [174, 255] },
   avengers: { n: 88, pages: [166, 253] },
+  secretwars: { n: 50, pages: [204, 253] },
 };
 const TOTAL = Object.keys(BOOKS).reduce((t, k) => t + BOOKS[k].n, 0);
 const fails = [], ok = [];
@@ -164,12 +165,18 @@ function check(name, fn) {
   check('every profile has every number, and a page in its book\'s profiles chapter', () => {
     const bad = [];
     profiles.forEach(p => {
+      const [lo, hi] = BOOKS[p.book || 'core'].pages;
+      // Rank X (Secret Wars) prints no numbers at all, and says so with the letter.
+      if (p.rankX) {
+        if (p.rank !== 'X' || ['health', 'focus', 'abilities', 'damage'].some(k => k in p)) bad.push(p.name + ' (Rank X) has numbers');
+        if (!(p.page >= lo && p.page <= hi)) bad.push(p.name + ' page ' + p.page);
+        return;
+      }
       const nums = [p.rank, p.health, p.focus, p.init, p.karma, p.healthDR, p.focusDR];
       ['melee', 'agility', 'resilience', 'vigilance', 'ego', 'logic'].forEach(a =>
         nums.push(p.abilities[a].score, p.abilities[a].def, p.abilities[a].check));
       ['melee', 'agility', 'ego', 'logic'].forEach(a => nums.push(p.damage[a].mult, p.damage[a].ability));
       if (nums.some(n => typeof n !== 'number')) bad.push(p.name);
-      const [lo, hi] = BOOKS[p.book || 'core'].pages;
       if (!(p.page >= lo && p.page <= hi)) bad.push(p.name + ' page ' + p.page);
       if (!(p.rank >= 1 && p.rank <= 6)) bad.push(p.name + ' rank ' + p.rank);
     });
@@ -199,14 +206,15 @@ function check(name, fn) {
     if (!hulk.traits.includes('Big (Reach 2)')) return hulk.traits.join(', ');
     return p.traits.includes('Combat Reflexes') || p.traits.join(', ');
   });
+  // A Rank X being has its Standard Behavior where everyone else has a Personality.
   check('every profile has a History and a Personality', () => {
-    const bad = profiles.filter(p => p.history.length < 60 || p.personality.length < 30).map(p => p.name);
+    const bad = profiles.filter(p => p.history.length < 60 || (p.rankX ? p.behavior : p.personality).length < 30).map(p => p.name);
     return !bad.length || bad.join(', ');
   });
   check('the prose reads as prose', () => {
     const bad = [];
     profiles.forEach(p => {
-      const t = p.history + ' ' + p.personality;
+      const t = p.history + ' ' + (p.personality || p.behavior);
       // A lost space after a full stop, a word broken at a line end, a mis-cased OCR slip.
       const m = /[a-z]\.[A-Z][a-z]|[a-z]-\s[a-z]|\bNYc\b|\bTChalla\b|\.\.|"\s*"/.exec(t);
       if (m) bad.push(p.name + ': ' + t.slice(Math.max(0, m.index - 15), m.index + 15));
@@ -537,8 +545,10 @@ function check(name, fn) {
     // 5 narrative powers; of its 6 traits 4 are Spider-Verse's again, and of its 8 tags 2
     // are Spider-Verse's and Krakoan replaces the core's, so 2 new traits and 5 new tags.
     // Avengers prints Iconic Item and Power Slider; of its 2 traits both are reprints, and of
-    // its 8 tags 4 are new (Allspeak, Media Awareness, Signature Item, Worthy).
-    return n === '394,65,61' || 'powers,traits,tags = ' + n;
+    // its 8 tags 4 are new (Allspeak, Media Awareness, Signature Item, Worthy). Secret Wars
+    // adds 14 narrative powers (its 15 less Reality Manipulation, the Avengers book's), 3
+    // traits (From Range, Hard to Kill, The Hunger) and 1 tag (Ageless).
+    return n === '408,68,62' || 'powers,traits,tags = ' + n;
   });
   check('[rules] the X-Men book adds its own narrative powers, verifies Bullpen ones and updates Krakoan', () => {
     const r = ev(`(function(){var P=MMR_POWER_RULES,T=MMR_TAG_RULES;return [
@@ -547,8 +557,9 @@ function check(name, fn) {
       T['Krakoan']&&[T['Krakoan'].book,T['Krakoan'].updates,T['Krakoan'].updatesPage>0].join('/'),
       MMR_TRAIT_RULES['Hive Mind']&&MMR_TRAIT_RULES['Hive Mind'].book].join('|');})()`);
     // 13 powers the X-Men book prints first, and 3 it rewords from Spider-Verse's; one of the
-    // first, Power Slider, the Avengers book rewords again, so 15 rows are still X-Men's.
-    return r === 'Narrative/xmen|15|xmen/core/true|xmen' || r;
+    // first, Power Slider, the Avengers book rewords again, and Secret Wars rewords
+    // Precognition 1, so 14 rows are still X-Men's.
+    return r === 'Narrative/xmen|14|xmen/core/true|xmen' || r;
   });
   // The owner's call, 2026-12-03: a book's own words beat the Bullpen's paraphrase.
   check('[rules] a power any book prints is in that book\'s words, not the Bullpen\'s', () => {
@@ -559,8 +570,9 @@ function check(name, fn) {
       Object.keys(P).filter(function(n){return P[n].source;}).length].join('|');})()`);
     // Time-Out's cost per round is the rule the Bullpen dropped; the Bullpen's effects end in
     // "Prerequisites: ..." where the books print it as a field of its own; 13 powers are in
-    // no book on disk and stay the Bullpen's (Iconic Item was the fourteenth, until the Avengers book).
-    return r === 'true|true/spiderverse|false|13' || r;
+    // no book on disk and stay the Bullpen's (Iconic Item was the fourteenth, until the Avengers
+    // book; Secret Wars prints five more: the four emotion powers and Power Cosmic).
+    return r === 'true|true/spiderverse|false|8' || r;
   });
   check('[rules] a rule a later book rewords keeps the earlier wording for that book\'s own characters', () => {
     const rulesOn = id => {
@@ -569,7 +581,7 @@ function check(name, fn) {
     };
     const shathra = rulesOn('shathra'), brood = rulesOn('brood'), core = ev('[mmrTraitRule("Infector").rule.book]');
     const ok = /Carrion Virus/.test(shathra[0]) && !/Brood only/.test(shathra[1])
-      && /Brood implantation/.test(brood[0]) && /Brood only/.test(brood[1]) && core[0] === 'xmen';
+      && /Brood implantation/.test(brood[0]) && /Brood only/.test(brood[1]) && core[0] === 'secretwars';
     return ok || JSON.stringify({ shathra: shathra.map(s => s.slice(0, 80)), brood: brood.map(s => s.slice(0, 80)), core });
   });
   // ─── the Avengers Expansion: iconic items and battle suits ──────────────────
@@ -591,7 +603,8 @@ function check(name, fn) {
   check('[avengers] every item is on its profile, with a value, and 32 of them', () => {
     const items = profiles.filter(p => p.book === 'avengers').flatMap(p => (p.items || []).map(i => ({ p: p.name, ...i })));
     const bad = items.filter(i => !i.name || !i.powers.length || !i.value || !/^(Iconic Item|Battle Suit)$/.test(i.kind));
-    const elsewhere = profiles.filter(p => p.book !== 'avengers' && p.items).length;
+    // No book before it has an item box (Secret Wars, after it, does).
+    const elsewhere = profiles.filter(p => ['core', 'spiderverse', 'xmen'].includes(p.book || 'core') && p.items).length;
     return (items.length === 32 && !bad.length && !elsewhere) || items.length + ' items; bad: ' + bad.map(i => i.p).join(', ') + '; elsewhere ' + elsewhere;
   });
   check('[avengers] known answers from the pages', () => {
@@ -613,7 +626,9 @@ function check(name, fn) {
       I['Stackable']&&I['Stackable'].kind+'/'+I['Stackable'].book+'/'+I['Stackable'].page,
       I['Flashy']&&I['Flashy'].kind, mmrItemPowerRule('Weapon: Range: Reach/10').name, mmrItemPowerRule('Shield 1').rule.set,
       MMR_POWER_RULES['Iconic Item'].book, MMR_POWER_RULES['Power Slider'].book+'/'+MMR_POWER_RULES['Power Slider'].updates].join('|');})()`);
-    return r === '35|power/avengers/107|restriction|Weapon|Shield Bearer|avengers|avengers/xmen' || r;
+    // 35 from the Avengers book; Secret Wars adds 4 item powers, Paired Item and 12 narrative
+    // items, rewords Iconic Item, and adds a criterion to Power Slider.
+    return r === '52|power/avengers/107|restriction|Weapon|Shield Bearer|secretwars|secretwars/avengers' || r;
   });
   check('[avengers] the stat block, the Narrator\'s copy and the printed page all show the items', () => {
     const html = ev("mmrStatBlockHTML(mmrProfile('captain-america-bucky-barnes'),{wide:true})");
@@ -625,6 +640,95 @@ function check(name, fn) {
       && /can stack \+1/.test(npc) && sheet[0] === 1 && /Hulkbuster Armor · Battle Suit · Power Value 20/.test(sheet[1])
       && !('items' in ev("mmrRosterRow(mmrProfile('spider-man-peter-parker'))"));
     return ok || JSON.stringify({ html: /Stackable/.test(html), row: row.items, npc: /Stackable/.test(npc), sheet: sheet[0] });
+  });
+  // ─── the Secret Wars Expansion: Rank X ──────────────────────────────────────
+  // Fourteen beings too powerful for numbers: a page with no stat block, read for its
+  // biography, STANDARD BEHAVIOR and narrative powers, limitations and items.
+  check('[secret wars] the Rank X profiles are read whole, with no numbers', () => {
+    const x = profiles.filter(p => p.rankX);
+    const g = x.filter(p => p.name === 'Galactus')[0];
+    const got = [
+      x.length, x.every(p => p.book === 'secretwars' && p.rank === 'X'),
+      g && g.otherNames, g && g.associates,
+      g && g.powers.length + '/' + g.powers.every(q => q.set === 'Narrative'),
+      g && g.limitations.join(), g && g.narrativeItems.join(),
+      g && /^Upon arriving at a planet, Galactus summons his Elemental Converter/.test(g.behavior),
+      x.filter(p => p.name === 'Captain Universe')[0].limitations[1],
+    ].join(' || ');
+    const want = "14 || true || Galan, Devourer of Worlds || Silver Surfer || 12/true || Cosmic Hunger"
+      + " || Elemental Converter,Galactus' Armor,Taa II,Ultimate Nullifier || true"
+      + " || Limited Omnipotence (can use any powers from the Basic, Elemental Control and Healing sets, plus any power sets that its host already uses)";
+    return got === want || got;
+  });
+  check('[secret wars] a Rank X card shows its rules and cannot be played', () => {
+    const html = ev("mmrStatBlockHTML(mmrProfile('galactus'),{wide:true})");
+    const ok = /Rank X/.test(html) && /Standard behavior/.test(html) && /life force of an\s+entire planet/.test(html)
+      && /Narrative powers/.test(html) && /herald/i.test(html) && /pistol-sized weapon/.test(html)
+      && !/>Abilities<|>Vitals<|is-band|is-vband/.test(html);    // no stat-block cards (the rules may say "Health")
+    if (!ok) return 'stat block: ' + html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300);
+    const saves = ev('Object.keys(localStorage).length'), cur = ev('JSON.stringify(S.char)');
+    ev("mmrPlayProfile('galactus')");
+    if (ev('Object.keys(localStorage).length') !== saves || ev('JSON.stringify(S.char)') !== cur) return 'Rank X became a hero';
+    // The search box still holds an earlier check's "spider-man"; clear it, then put it back.
+    const q = ev('_mmrOfficialQuery');
+    ev("showTab('npcs');_mmrOfficialQuery='';mmrBookOfficial('secretwars');_mmrOfficialOpen['galactus']=true;mmrRepaintOfficial()");
+    const card = [...list().querySelectorAll('.npc-card.open')].map(c => c.textContent).join('');
+    ev("_mmrOfficialOpen['galactus']=false;mmrBookOfficial('');_mmrOfficialQuery=" + JSON.stringify(q) + ';mmrRepaintOfficial()');
+    return (/Add to table/.test(card) && !/Play as/.test(card) && /Secret Wars p\.\s221/.test(card)) || 'card: ' + card.slice(0, 200);
+  });
+  check('[secret wars] a table\'s copy of a Rank X being syncs safely and keeps its rules', () => {
+    const row = ev("mmrRosterRow(mmrProfile('galactus'))");
+    const bad = Object.keys(row).filter(k => row[k] === undefined || row[k] === null || (typeof row[k] === 'number' && isNaN(row[k])));
+    const npc = ev("mmrNpcRulesHTML(mmrRosterRow(mmrProfile('galactus')))");
+    const ok = !bad.length && row.rank === 'X' && row.limitations === 'Cosmic Hunger' && /Ultimate Nullifier/.test(row.narrativeItems)
+      && /^Narrative: Create Herald/.test(row.powers) && /life force of an\s+entire planet/.test(npc) && /pistol-sized weapon/.test(npc)
+      && !('health' in row) && !('narrativeItems' in ev("mmrRosterRow(mmrProfile('spider-man-peter-parker'))"));
+    return ok || JSON.stringify({ bad, rank: row.rank, lim: row.limitations, items: row.narrativeItems, powers: (row.powers || '').slice(0, 40) });
+  });
+  check('[secret wars] known answers from the pages', () => {
+    const sw = n => profiles.filter(p => p.name === n && p.book === 'secretwars')[0];
+    const got = [
+      sw('Abyss').abilities.logic.score,                    // LOGIC prints inside its own score box
+      sw('Volcana').healthDR + ' ' + /—\/-1/.test(sw('Volcana').formNote),
+      sw('Zombie').damage.ego.ability + '/' + sw('Zombie').damage.logic.ability + '/' + sw('Zombie').powers.length,
+      sw('Psycho-Man').damage.ego.ability,
+      sw('Builder').powers.filter(q => q.set === 'Narrative').map(q => q.name).join(),
+      sw('Terrax').damage.agility.mult,
+      /^Abyss is sly, cunning and tactical/.test(sw('Abyss').personality),   // "Playing As"
+      sw('Spider-Woman').page,
+    ].join(' || ');
+    return got === '5 || 0 true || -1/-1/0 || 3 || DNA Manipulation || 8 || true || 240' || got;
+  });
+  check('[secret wars] its items, a note and a tag under the box included', () => {
+    const items = profiles.filter(p => p.book === 'secretwars').flatMap(p => (p.items || []).map(i => ({ p: p.name, ...i })));
+    const mv = items.filter(i => i.name === 'Nega-Bands')[0], nova = items.filter(i => /^Nova Helmet/.test(i.name))[0];
+    const got = [
+      items.length, items.every(i => i.name && i.powers.length && i.value),
+      mv && mv.note, mv && mv.powers.some(n => /Note/.test(n)), mv && mv.restrictions.join(),
+      nova && (nova.tags || []).join(), nova && nova.powers.some(n => /Wearer/.test(n)),
+      profiles.filter(p => p.name === 'Wizard' && p.book === 'secretwars')[0].items.map(i => i.kind).join('+'),
+    ].join(' || ');
+    const want = '14 || true || Mar-Vell has Mighty 2, so for him, the Power Value is 20. || false || Flashy,Paired Item,Worn'
+      + ' || A.I. (Xandarian Worldmind) || false || Battle Suit+Iconic Item+Iconic Item';
+    if (got !== want) return got;
+    const html = ev("mmrStatBlockHTML(mmrProfile('captain-mar-vell'),{wide:true})");
+    return (/for him, the Power Value is 20/.test(html) && /swap places with the other person/.test(html)
+      && /single part of the item/.test(html)) || 'Nega-Bands box lacks its note or rules';
+  });
+  check('[secret wars] its rules: narrative limitations and items, and Power Slider keeps its six', () => {
+    const r = ev(`(function(){var P=MMR_POWER_RULES,I=MMR_ITEM_RULES,L=MMR_LIMITATION_RULES;return [
+      Object.keys(L).length, L['Cosmic Hunger'].book+'/'+L['Cosmic Hunger'].page,
+      I['Cosmic Cube'].kind, I['Infinity Gauntlet']&&I['Infinity Gauntlet'].kind, I['Paired Item'].kind, I['Entangled'].kind,
+      /Blood Curse:/.test(P['Power Slider'].effect)&&/Energy Supply:/.test(P['Power Slider'].effect),
+      mmrInBook('avengers',function(){return /Energy Supply/.test(mmrPowerRule('Power Slider').rule.effect);}),
+      /Lycanthropy/.test(MMR_TRAIT_RULES['Infector'].effect)].join('|');})()`);
+    return r === '8|secretwars/201|narrative|narrative|restriction|power|true|false|true' || r;
+  });
+  check('[secret wars] no lost ligature or shifted heading survives', () => {
+    const t = JSON.stringify(profiles.filter(p => p.book === 'secretwars'))
+      + ev('JSON.stringify([MMR_POWER_RULES,MMR_ITEM_RULES,MMR_LIMITATION_RULES,MMR_TRAIT_RULES,MMR_TAG_RULES])');
+    const m = /\b[aAoO] (?:er|en)\b|\ble \.|[\u0000-\u0008\u000b\u000e-\u001f\u0080-\u009fƂ]|\bft\b/.exec(t);
+    return !m || JSON.stringify(t.slice(Math.max(0, m.index - 30), m.index + 20));
   });
   check('[rules] the sheet of a Spider-Verse character shows its own book\'s Infector', () => {
 

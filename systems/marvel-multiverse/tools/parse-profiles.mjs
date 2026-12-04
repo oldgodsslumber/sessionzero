@@ -133,7 +133,13 @@ function itemBoxes(pdf, rows) {
     const mine = rows.filter(r => r.box === i).sort((a, c) => a.y0 - c.y0 || a.x0 - c.x0);
     const isTitle = r => /Bold$/.test(r.font) && r.size >= 9.5;
     const title = mine.filter(isTitle).map(r => r.t.trim()).join(' ').replace(/\s+/g, ' ');
-    const body = mine.filter(r => !isTitle(r));
+    // Secret Wars runs a line across the foot of some boxes: "Note: Mar-Vell has Mighty 2, so
+    // for him, the Power Value is 20." or "Wearer also gains this tag: A.I. (Xandarian
+    // Worldmind)". Everything from there down is the foot, read apart from the columns.
+    const FOOT = /^(Note|Wearer also gains th(?:is|ese) tags?)\s*:\s*(.*)$/i;
+    const footY = Math.min(...mine.filter(r => !isTitle(r) && FOOT.test(r.t.trim())).map(r => r.y0));
+    const foot = mine.filter(r => !isTitle(r) && r.y0 >= footY);
+    const body = mine.filter(r => !isTitle(r) && r.y0 < footY);
     const starts = [...new Set(body.map(r => Math.round(r.x0)))].sort((a, c) => a - c);
     const cols = [];
     starts.forEach(x => { if (!cols.length || x - cols[cols.length - 1] > 120) cols.push(x); });
@@ -164,6 +170,19 @@ function itemBoxes(pdf, rows) {
     // Mjolnir's "Damage" runs past the edge of its box and is clipped to "Dama" (PDF p. 169).
     const fix = t => t.replace(/Multiplierbonus/g, 'Multiplier bonus').replace(/\bDama Multiplier/g, 'Damage Multiplier');
     item.powers = item.powers.map(fix);
+    let fk = null;
+    foot.sort((a, c) => a.y0 - c.y0 || a.x0 - c.x0).forEach(r => {
+      const m = FOOT.exec(r.t.trim());
+      if (m) {
+        fk = /^Note$/i.test(m[1]) ? 'note' : 'tags';
+        if (fk === 'note') item.note = (item.note ? item.note + ' ' : '') + m[2];
+        else item.tags = (item.tags || []).concat(m[2]);
+        return;
+      }
+      if (fk === 'note') item.note += ' ' + r.t.trim();
+      else if (fk === 'tags') item.tags[item.tags.length - 1] += ' ' + r.t.trim();
+    });
+    if (item.note) item.note = item.note.replace(/\s+/g, ' ').trim();
     return item;
   }).sort((a, c) => a.x0 - c.x0).map(({ x0, ...it }) => it);   // left to right, as printed
 }
@@ -235,15 +254,18 @@ function bioSections(rows, bioX, bottom) {
   const mid = l => (l.y0 + l.y1) / 2;
   const gaps = lines.slice(1).map((l, i) => mid(l) - mid(lines[i])).filter(g => g > 10 && g < 60).sort((a, b) => a - b);
   const pitch = gaps[gaps.length >> 1] || 22;
-  const out = { history: [], personality: [], altForm: [] };
+  const out = { history: [], personality: [], altForm: [], behavior: [] };
   let cur = null, prev = null, paras = null;
   lines.forEach(l => {
     const k = squash(l.t);
     if (k === 'HISTORY') { cur = 'history'; paras = out.history; prev = null; return; }
-    if (k === 'PERSONALITY') { cur = 'personality'; paras = out.personality; prev = null; return; }
+    // Secret Wars heads the same section "Playing As" (how the character thinks and fights).
+    if (k === 'PERSONALITY' || k === 'PLAYINGAS') { cur = 'personality'; paras = out.personality; prev = null; return; }
     // The rules for a second form ("Numbers after a slash are for her Penance form") are the
     // reading key to the stat block, so they become the profile's form note.
     if (k === 'ALTERNATEFORM' || k === 'ALTERNATEFORMS') { cur = 'altForm'; paras = out.altForm; prev = null; return; }
+    // A Rank X profile (Secret Wars) has no stat block; it says how the being behaves instead.
+    if (k === 'STANDARDBEHAVIOR') { cur = 'behavior'; paras = out.behavior; prev = null; return; }
     if (isSectionHead(l.t)) { cur = null; return; }
     if (!cur) return;
     // A paragraph break leaves a visible gap, and only ever follows the end of a sentence.
@@ -387,7 +409,8 @@ const itemPowers = p => (p.items || []).flatMap(it => it.powers.map(n => ({ name
 function weaponBonus(p) {
   const out = { melee: 0, agility: 0, ego: 0, logic: 0 };
   (p.items || []).forEach(it => it.powers.forEach(n => {
-    const m = /^Weapon:.*?\b((?:Melee|Agility|Ego|Logic)(?:\/(?:Melee|Agility|Ego|Logic))*)\s+Damage\s+Multiplier\s+bonus\s*:?\s*\+?(\d+)(?:\/\+?(\d+))?/i.exec(n);
+    // Avengers prints "Damage Multiplier bonus: +1", Secret Wars "Damage Multiplier: +2".
+    const m = /^Weapon:.*?\b((?:Melee|Agility|Ego|Logic)(?:\/(?:Melee|Agility|Ego|Logic))*)\s+Damage\s+Multiplier(?:\s+bonus)?\s*:?\s*\+(\d+)(?:\/\+?(\d+))?/i.exec(n);
     if (!m) return;
     m[1].toLowerCase().split('/').forEach((a, k) => { out[a] = Math.max(out[a], +(k && m[3] ? m[3] : m[2])); });
   }));
@@ -538,6 +561,104 @@ for (const pdf of Object.keys(boxes).map(Number).sort((a, b) => a - b)) {
   (confirmed).filter(c => !doubts.includes(c)).forEach(c => p.doubts.push('stale override: ' + c));
   out.push(p);
 }
+// ── Rank X (Secret Wars) ─────────────────────────────────────────────────────
+// Galactus, the Beyonders, the Molecule Man: too powerful for numbers, so the page has none.
+// It prints a biography, History, a STANDARD BEHAVIOR section, Traits & Tags, and NARRATIVE
+// ATTRIBUTES: Powers, Limitations and Items, every one of them narrative. Found by those
+// headings on a page with no stat block. The names are checked against every book's
+// narrative entries on disk (tools/label-entries.mjs), the way a power is against the Bullpen.
+const NARRATIVE_NAMES = { powers: new Set(), limitations: new Set(), items: new Set() };
+fs.readdirSync(path.join(bookDir, '..')).filter(d => /^\.book/.test(d)).forEach(d => {
+  const f = path.join(bookDir, '..', d, 'labels.json');
+  if (!fs.existsSync(f)) return;
+  const L = JSON.parse(fs.readFileSync(f, 'utf8'));
+  Object.keys(L.narrative || {}).forEach(n => NARRATIVE_NAMES.powers.add(squash(n)));
+  Object.keys(L.limitations || {}).forEach(n => NARRATIVE_NAMES.limitations.add(squash(n)));
+  Object.keys(L.narrativeItems || {}).forEach(n => NARRATIVE_NAMES.items.add(squash(n)));
+});
+// A list under a heading: an entry starts at the column's left edge, and its wrapped lines
+// are indented under the bullet ("Connections: Cosmic" / "Beings").
+function bulletList(rows) {
+  if (!rows.length) return [];
+  const left = Math.min(...rows.map(r => r.x0));
+  const out = [];
+  rows.sort((a, b) => a.y0 - b.y0).forEach(r => {
+    const t = r.t.trim();
+    if (out.length && (r.x0 - left > 8 || /^[a-z(]/.test(t))) out[out.length - 1] += (/-$/.test(out[out.length - 1]) ? '' : ' ') + t;
+    else out.push(t);
+  });
+  return out.map(t => t.replace(/\s+/g, ' ').replace(/\s*:\s*/g, ': ').trim());
+}
+function parseRankX(pdf) {
+  const rows = loadRows(pdf);
+  const head = w => rows.find(r => squash(r.t) === w && r.t === r.t.toUpperCase());
+  const behaviorHead = head('STANDARDBEHAVIOR'), narrHead = head('NARRATIVEATTRIBUTES');
+  if (!behaviorHead || !narrHead || head('ABILITIES')) return null;
+  const titleRow = rows.filter(r => r.y0 > 40 && r.y0 < 140 && r.x0 < 800 && /[A-Z]{2}/.test(r.t)
+    && !/CHARACTERS|BIOGRAPHY/.test(r.t.toUpperCase())).sort((a, b) => (b.y1 - b.y0) - (a.y1 - a.y0))[0];
+  const bioHead = head('BIOGRAPHY'), hist = head('HISTORY');
+  const bioX = bioHead.x0 - 15;
+  const bioText = rows.filter(r => r.x0 >= bioX && r.y0 > bioHead.y1 - 4 && r.y0 < hist.y0)
+    .sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).map(r => r.t).join(' ').replace(/\s+/g, ' ');
+  const FIELDS = ['Other Names', 'Real Name', 'Height', 'Weight', 'Eyes', 'Hair', 'Gender', 'Size', 'Distinguishing Features',
+    'Occupation', 'Origin', 'Associates', 'Teams', 'Base'];
+  const bio = {};
+  FIELDS.forEach(f => {
+    const rest = FIELDS.filter(x => x !== f).map(x => '(?<![A-Za-z])' + x + '\\s*:').join('|');
+    const m = new RegExp('(?<![A-Za-z])' + f + '\\s*:\\s*(.*?)(?=\\s*(?:' + rest + ')|$)').exec(bioText);
+    if (m) bio[f] = m[1].trim();
+  });
+  // Down to the foot of the page, so the page number at the bottom is not prose.
+  // Read to the foot of the page, without the page number printed there ("221").
+  const secs = bioSections(rows.filter(r => !/^\d{1,3}$/.test(r.t.trim())), bioX, 1830);
+  // Traits & Tags: two columns between their heading and NARRATIVE ATTRIBUTES, left of the bio.
+  const tHead = head('TRAITS'), gHead = head('TAGS');
+  const inPanel = (r, top, bottom) => r.x0 < bioX && (r.y0 + r.y1) / 2 > top && r.y0 < bottom;
+  const traits = bulletList(rows.filter(r => inPanel(r, tHead.y1, narrHead.y0) && r.x0 >= tHead.x0 - 25 && r.x0 < gHead.x0 - 10));
+  const tags = bulletList(rows.filter(r => inPanel(r, gHead.y1, narrHead.y0) && r.x0 >= gHead.x0 - 25));
+  // Narrative attributes: POWERS on the left, LIMITATIONS and ITEMS stacked on the right.
+  const heads = rows.filter(r => r.y0 > narrHead.y1 && r.x0 < bioX && ['POWERS', 'LIMITATIONS', 'ITEMS'].includes(squash(r.t)) && r.t === r.t.toUpperCase());
+  const cols = [...new Set(heads.map(h => Math.round(h.x0)))].sort((a, b) => a - b);
+  const colOf = x => { let c = 0; cols.forEach((cx, i) => { if (x >= cx - 25) c = i; }); return c; };
+  const lists = { POWERS: [], LIMITATIONS: [], ITEMS: [] };
+  heads.forEach(h => {
+    const c = colOf(h.x0);
+    const below = heads.filter(o => o !== h && colOf(o.x0) === c && o.y0 > h.y0).map(o => o.y0);
+    const bottom = below.length ? Math.min(...below) : 1830;
+    lists[squash(h.t)] = bulletList(rows.filter(r => !heads.includes(r) && r.x0 < bioX && colOf(r.x0) === c
+      && (r.y0 + r.y1) / 2 > h.y1 && r.y0 < bottom && !/^\d{1,3}$/.test(r.t.trim())));
+  });
+  return {
+    pdf, page: pdf - 1, name: titleRow ? titleRow.t.trim() : '', rankX: true, rank: 'X', bio,
+    history: secs.history, behavior: secs.behavior, traits, tags,
+    powers: lists.POWERS.map(n => ({ set: 'Narrative', name: n })), limitations: lists.LIMITATIONS, narrativeItems: lists.ITEMS,
+  };
+}
+const rankXPages = fs.readdirSync(path.join(bookDir, 'ocr')).map(f => +(/^p(\d+)\.json$/.exec(f) || [])[1]).filter(n => n && !boxes[n]).sort((a, b) => a - b);
+for (const pdf of rankXPages) {
+  let p = parseRankX(pdf);
+  if (!p) continue;
+  const { confirmed = [], labelFix, powerFix, ...fields } = overrides[pdf] || {};
+  p = mergeDeep(p, fields);
+  const doubts = [];
+  const tr = resolveList(p.traits, CANON_LABEL, labelFix), tg = resolveList(p.tags, CANON_LABEL, labelFix);
+  const label = x => (x.note ? x.name + (x.note.startsWith('(') ? ' ' : ': ') + x.note : x.name);
+  p.traits = tr.out.map(label); p.tags = tg.out.map(label);
+  [...tr.bad, ...tg.bad].forEach(x => doubts.push(`label? "${x}"`));
+  const known = (set, n) => set.has(squash(n)) || set.has(squash(String(n).replace(/\s*\(.*$/, '')));
+  p.powers.forEach(x => { if (!known(NARRATIVE_NAMES.powers, x.name)) doubts.push(`narrative power? "${x.name}"`); });
+  p.limitations.forEach(n => { if (!known(NARRATIVE_NAMES.limitations, n)) doubts.push(`limitation? "${n}"`); });
+  p.narrativeItems.forEach(n => { if (!known(NARRATIVE_NAMES.items, n)) doubts.push(`narrative item? "${n}"`); });
+  if (!p.history.length) doubts.push('no history');
+  if (!p.behavior.length) doubts.push('no standard behavior');
+  if (!p.powers.length) doubts.push('no narrative powers');
+  p.doubts = doubts.filter(d => !confirmed.includes(d));
+  p.confirmed = doubts.filter(d => confirmed.includes(d));
+  confirmed.filter(c => !doubts.includes(c)).forEach(c => p.doubts.push('stale override: ' + c));
+  out.push(p);
+}
+out.sort((a, b) => a.pdf - b.pdf);
+
 // Where the whole-page pass also read a number in a box, the two must agree.
 function witnessCheck(pdf, b, p) {
   const rows = loadRows(pdf), dx = b.dx || 0, dy = b.dy || 0, w = [];

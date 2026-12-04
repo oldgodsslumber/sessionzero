@@ -89,6 +89,22 @@ const rows = P.map(p => {
   const name = p.name.length && /^[A-Z]/.test(p.name) ? titleName(p.name) : p.name;
   const tags = p.tags.join('|');
   const kind = /(^|\|)Heroic/.test(tags) ? 'hero' : /(^|\|)Villainous/.test(tags) ? 'villain' : 'other';
+  // Rank X (Secret Wars): no numbers at all. Its biography names Other Names and Associates
+  // where a hero's names a Real Name and Teams, its STANDARD BEHAVIOR says how it acts, and
+  // every power, limitation and item is narrative. A row of its own shape, marked rankX.
+  if (p.rankX) {
+    const row = {
+      id: slug(name), name, page: p.page, ...(bookKey ? { book: bookKey } : {}), kind, rank: 'X', rankX: true,
+      otherNames: tidyName(p.bio['Other Names']), origin: tidyList(p.bio.Origin), size: tidy(p.bio.Size),
+      associates: tidyList(p.bio.Associates), base: tidy(p.bio.Base),
+      history: prose(p.history), behavior: prose(p.behavior),
+      traits: p.traits.map(spaced), tags: p.tags.map(spaced),
+      powers: p.powers.map(x => ({ set: 'Narrative', name: spaced(x.name) })),
+      limitations: p.limitations.map(spaced), narrativeItems: p.narrativeItems.map(spaced),
+    };
+    Object.keys(row).forEach(k => { if (row[k] === null || row[k] === undefined) row[k] = ''; });
+    return row;
+  }
   const row = {
     id: slug(name), name, page: p.page, ...(bookKey ? { book: bookKey } : {}), kind, rank: p.rank, karma: p.karma == null ? 0 : p.karma,
     health: p.health, healthDR: p.healthDR, focus: p.focus, focusDR: p.focusDR,
@@ -108,6 +124,7 @@ const rows = P.map(p => {
     ['traits', 'tags'].forEach(k => { if (it[k] && it[k].length) o[k] = it[k].map(spaced); });
     if (it.origin) o.origin = tidy(it.origin);
     o.value = tidy(it.value);
+    if (it.note) o.note = tidy(it.note);     // Secret Wars: a line across the foot of the box
     return o;
   });
   // A hand-written note in the overrides wins; otherwise what the page prints: its Alternate
@@ -120,7 +137,7 @@ const rows = P.map(p => {
   Object.keys(row).forEach(k => { if (row[k] === null || row[k] === undefined) row[k] = ''; });
   return row;
 });
-rows.forEach(r => suspects(r.history + ' ' + r.personality, vocab).forEach(w => rare.set(w, r.page)));
+rows.forEach(r => suspects(r.history + ' ' + (r.personality || '') + ' ' + (r.behavior || ''), vocab).forEach(w => rare.set(w, r.page)));
 // A hero printed in two books is two different write-ups (the Spider-Verse book's Venom is not
 // the core's), so both ship; the expansion's id carries the book to stay unique, and alsoIn
 // names the other book. Checked against the core and every other book's file.

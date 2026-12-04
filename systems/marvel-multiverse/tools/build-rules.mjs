@@ -255,7 +255,18 @@ function keepAlt(row, book) {
   ALT_KEYS.forEach(k => { if (row[k] !== undefined) a[k] = row[k]; });
   row.alt = Object.assign({}, row.alt || {}, { [book]: a });
 }
-function layOn(parsed, key) {
+// A later book can ADD to a power without reprinting it: Secret Wars gives Power Slider one
+// more criterion and says the Avengers Expansion "has six criteria to pick from" rather than
+// printing them. Replacing the text would lose the six, so its paragraphs from `from` on are
+// spliced into the earlier text after the paragraph that starts with `after`
+// (tools/expansions.json, `supplements`).
+function supplement(old, text, s, name) {
+  const paras = old.split('\n\n'), add = text.split('\n\n');
+  const at = paras.findIndex(x => x.startsWith(s.after)), from = add.findIndex(x => x.startsWith(s.from));
+  if (at < 0 || from < 0) { problems.push('supplement does not fit: ' + name); return text; }
+  return [...paras.slice(0, at + 1), ...add.slice(from), ...paras.slice(at + 1)].join('\n\n');
+}
+function layOn(parsed, key, supplements) {
   const n = { printed: 0, reprinted: 0, updated: 0 };
   parsed.forEach(e => {
     const row = e.bullpen && powers[e.bullpen];
@@ -268,6 +279,8 @@ function layOn(parsed, key) {
     const art = ARTEFACT.exec(effect);
     if (art) problems.push(key + ' power still reads as OCR: ' + e.name + ' -> ' + JSON.stringify(art[0]));
     const prev = fromBook[e.bullpen];
+    const sup = supplements && supplements[e.bullpen];
+    if (sup && prev) effect = supplement(row.effect, effect, sup, e.bullpen);
     if (prev && sameWords(row.effect, effect)) { n.reprinted++; return; }
     if (prev && prev !== 'core') keepAlt(row, prev);
     SHORT.forEach(k => {
@@ -347,6 +360,7 @@ if (counts.tags !== 48) problems.push(counts.tags + ' tags, expected 48');
 const EXP = JSON.parse(fs.readFileSync(path.join(here, 'expansions.json'), 'utf8'));
 const expReport = [`core: ${coreText.printed} powers in its own words`];
 const items = {};
+const limitations = {};    // Rank X's narrative limitations (Secret Wars)
 // One table of rows, each from the latest book that changed it.
 function laySame(table, n, e, key, extra) {
   const old = table[n];
@@ -364,7 +378,7 @@ Object.keys(EXP).filter(k => k !== '_').forEach(key => {
   const pf = path.join(dir, 'powers-parsed.json'), lf = path.join(dir, 'labels.json');
   if (!fs.existsSync(pf) || !fs.existsSync(lf)) { expReport.push(key + ': no parsed entries on disk, skipped'); return; }
   const parsed = JSON.parse(fs.readFileSync(pf, 'utf8')), labels = JSON.parse(fs.readFileSync(lf, 'utf8'));
-  const p = layOn(parsed, key);
+  const p = layOn(parsed, key, X.supplements);
   const tally = { added: 0, updated: 0, reprinted: 0 };
   const check = (what, n, e) => {
     if (e.effect.length < 40) problems.push(key + ' ' + what + ' too short: ' + n);
@@ -388,6 +402,10 @@ Object.keys(EXP).filter(k => k !== '_').forEach(key => {
   // One table, each row saying which it is; the names never meet (no restriction is a power).
   Object.keys(labels.itemPowers || {}).forEach(n => { check('item power', n, labels.itemPowers[n]); tally[laySame(items, n, labels.itemPowers[n], key, { kind: 'power' })]++; });
   Object.keys(labels.itemRestrictions || {}).forEach(n => { tally[laySame(items, n, labels.itemRestrictions[n], key, { kind: 'restriction' })]++; });
+  // Secret Wars: narrative items (the Cosmic Cube, the Infinity Gauntlet) join the item table
+  // as kind narrative; narrative limitations (Rank X) are a table of their own.
+  Object.keys(labels.narrativeItems || {}).forEach(n => { check('narrative item', n, labels.narrativeItems[n]); tally[laySame(items, n, labels.narrativeItems[n], key, { kind: 'narrative' })]++; });
+  merge(limitations, labels.limitations, 'narrative limitation');
   expReport.push(`${key}: powers ${p.printed} first printed here, ${p.updated} reworded, ${p.reprinted} reprinted as-is; `
     + `narrative/traits/tags ${tally.added} added, ${tally.updated} reworded, ${tally.reprinted} reprinted as-is`);
 });
@@ -435,7 +453,7 @@ function resolvable(name, table) {
   if (b) push(b[1]);
   return cands.some(c => table[c]);
 }
-const unresolved = { powers: new Set(), traits: new Set(), tags: new Set(), itemPowers: new Set(), itemRestrictions: new Set() };
+const unresolved = { powers: new Set(), traits: new Set(), tags: new Set(), itemPowers: new Set(), itemRestrictions: new Set(), limitations: new Set(), narrativeItems: new Set() };
 PROFILES.forEach(p => {
   (p.powers || []).forEach(x => { if (!resolvable(x.name, powers)) unresolved.powers.add(x.name); });
   (p.traits || []).forEach(t => { if (!resolvable(t, traits)) unresolved.traits.add(t); });
@@ -446,6 +464,8 @@ PROFILES.forEach(p => {
     it.powers.forEach(n => { if (!resolvable(n, powers) && !resolvable(n, items)) unresolved.itemPowers.add(n); });
     it.restrictions.forEach(n => { if (!resolvable(n, items)) unresolved.itemRestrictions.add(n); });
   });
+  (p.limitations || []).forEach(n => { if (!resolvable(n, limitations)) unresolved.limitations.add(n); });
+  (p.narrativeItems || []).forEach(n => { if (!resolvable(n, items)) unresolved.narrativeItems.add(n); });
 });
 
 const BANNER = `//
@@ -476,7 +496,10 @@ ${BANNER}`
     + '// book is the expansion whose page this is (tools/expansions.json); no book means the Core Rulebook.')
   + emit('MMR_ITEM_RULES', items,
     '\n// What an iconic item\'s own powers and Obvious restrictions do (Avengers Expansion,\n'
-    + '// "Iconic Items"). kind is power or restriction. An item\'s other powers are in MMR_POWER_RULES.')
+    + '// "Iconic Items"). kind is power or restriction. An item\'s other powers are in MMR_POWER_RULES.\n'
+    + '// kind narrative is a narrative item (Secret Wars): a Rank X character\'s, or a plot\'s.')
+  + emit('MMR_LIMITATION_RULES', limitations,
+    '\n// Narrative limitations (Secret Wars, "Narrative Limitations"): what holds a Rank X character back.')
   + '\n// The printed set headings in Chapter 8, as the OCR read them, mapped to the real\n'
   + '// name. mmrSetLabel() is what applies them.\n'
   + 'const MMR_SET_FIX = ' + JSON.stringify(SET_FIX, null, 2) + ';\n';
@@ -507,7 +530,7 @@ fs.writeFileSync(path.join(outDir, 'powers.js'), powersFile, 'utf8');
 fs.writeFileSync(path.join(outDir, 'traits.js'), traitsFile, 'utf8');
 console.log('wrote powers.js and traits.js: ' + JSON.stringify({ powers: Object.keys(powers).length, traits: Object.keys(traits).length, tags: Object.keys(tags).length }));
 expReport.forEach(r => console.log('  ' + r));
-['powers', 'traits', 'tags', 'itemPowers', 'itemRestrictions'].forEach(k => {
+['powers', 'traits', 'tags', 'itemPowers', 'itemRestrictions', 'limitations', 'narrativeItems'].forEach(k => {
   const u = [...unresolved[k]];
   if (u.length) console.log('  ' + u.length + ' ' + k + ' on a profile that resolve to nothing: ' + JSON.stringify(u.slice(0, 12)));
   else console.log('  every ' + k + ' name on all ' + PROFILES.length + ' profiles resolves');

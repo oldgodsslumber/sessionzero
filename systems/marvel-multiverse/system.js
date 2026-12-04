@@ -64,9 +64,13 @@ registerSystem({
     ] : []),
     fields: () => [
       { key: 'name', label: 'Name', group: 'Identity', quick: true },
+      // A Rank X being (Secret Wars) prints Other Names and Associates where others print a
+      // real name and teams; empty on everyone else, so nothing shows for them.
+      { key: 'otherNames', label: 'Other names', group: 'Identity' },
       { key: 'origin', label: 'Origin', group: 'Identity' },
       { key: 'occupation', label: 'Occupation', group: 'Identity' },
       { key: 'teams', label: 'Teams', group: 'Identity' },
+      { key: 'associates', label: 'Associates', group: 'Identity' },
       { key: 'base', label: 'Base', group: 'Identity' },
       { key: 'rank', label: 'Rank', type: 'number', def: 1, group: 'Numbers', quick: true },
       { key: 'health', label: 'Health', type: 'number', def: 30, group: 'Numbers', quick: true },
@@ -82,8 +86,11 @@ registerSystem({
       { key: 'tags', label: 'Tags', rows: 2, long: true, group: 'Labels' },
       { key: 'powers', label: 'Powers', rows: 4, long: true, group: 'Powers' },
       { key: 'items', label: 'Iconic items & battle suits', rows: 3, long: true, group: 'Powers' },
+      { key: 'limitations', label: 'Narrative limitations', rows: 2, long: true, group: 'Powers' },
+      { key: 'narrativeItems', label: 'Narrative items', rows: 2, long: true, group: 'Powers' },
       { key: 'history', label: 'History', rows: 6, long: true, group: 'Story' },
       { key: 'personality', label: 'Personality', rows: 4, long: true, group: 'Story' },
+      { key: 'behavior', label: 'Standard behavior', rows: 6, long: true, group: 'Story' },
       { key: 'notes', label: 'Notes', rows: 3, long: true, group: 'Notes' },
     ],
   },

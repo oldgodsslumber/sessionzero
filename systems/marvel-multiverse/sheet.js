@@ -90,6 +90,8 @@ function mmrItemPowerRule(name) {
   const r = mmrPowerRule(name);
   return r && r.rule ? r : mmrItemRule(name);
 }
+// Rank X's narrative limitations (Secret Wars): Cosmic Hunger, Limited Omnipotence.
+function mmrLimitationRule(name) { return mmrRuleFor(typeof MMR_LIMITATION_RULES === 'undefined' ? null : MMR_LIMITATION_RULES, name); }
 function mmrItemsTitle(items) {
   const kinds = [...new Set(items.map(i => i.kind))];
   return kinds.join(' & ') + (kinds.length === 1 && items.length > 1 ? 's' : '');
@@ -107,6 +109,7 @@ function mmrItemsHTML(items) {
     if (it.restrictions && it.restrictions.length) h += sub('Restrictions') + mmrLabelListHTML(it.restrictions, mmrItemRule);
     if (it.traits && it.traits.length) h += sub('Traits') + mmrLabelListHTML(it.traits, mmrTraitRule);
     if (it.tags && it.tags.length) h += sub('Tags') + mmrLabelListHTML(it.tags, mmrTagRule);
+    if (it.note) h += `<div class="mmr-eff mmr-sub"><span class="mmr-kv-k">Note</span>${esc(it.note)}</div>`;
     return h + '</div>';
   }).join('');
 }
@@ -548,6 +551,7 @@ function mmrStatBlockHTML(p, opts) {
 }
 function mmrStatBlockBody(p, opts) {
   opts = opts || {};
+  if (p.rankX) return mmrRankXBody(p, opts);
   const ed = !!opts.edit;
   const ch = opts.ch || null;
   const card = (cls, title, body, extra) => body
@@ -610,6 +614,35 @@ function mmrStatBlockBody(p, opts) {
   return h + '</div>';
 }
 
+// ─── Rank X (Secret Wars) ────────────────────────────────────────────────────
+// Galactus, the Beyonders, the Molecule Man: the page prints no numbers at all, because
+// "they make even Rank 6 seem puny". What it prints instead is how the being behaves and
+// what it can do in words: narrative powers, limitations and items, every one with its
+// rule. Read-only, because only an official card or a table's copy ever shows one; there
+// is no hero sheet to play (mmrPlayProfile refuses).
+function mmrRankXBody(p, opts) {
+  const card = (cls, title, body) => body
+    ? `<section class="card mmr-card ${cls || ''}"><div class="label mmr-card-t">${esc(title)}</div>${body}</section>` : '';
+  const kv = (k, v) => (v ? `<div class="mmr-kv"><span class="mmr-kv-k">${esc(k)}</span>${esc(String(v))}</div>` : '');
+  let h = opts.wide ? '<div class="mmr-sheet">' : '<div class="mmr-sheet is-narrow">';
+  h += `<div class="mmr-head mmr-wide"><div class="mmr-head-m">`
+    + `<span class="mmr-rank">Rank X</span>`
+    + `<span class="mmr-kind">${esc(MMR_KIND_LABEL[p.kind] || '')}</span>`
+    + (p.page ? `<span class="mmr-page">${esc(mmrBook(p).short)} p.&nbsp;${esc(String(p.page))}</span>` : '')
+    + '</div>' + (opts.toggle ? mmrRulesBtnHTML() : '') + '</div>';
+  h += card('mmr-wide is-bg is-bg-wide', 'Background', kv('Other names', p.otherNames) + kv('Origin', p.origin)
+    + kv('Size', p.size) + kv('Associates', p.associates) + kv('Base', p.base));
+  h += card('mmr-wide', 'Standard behavior', p.behavior ? `<div class="mmr-prose">${esc(p.behavior)}</div>` : '');
+  const powers = mmrPowersHTML(p, false);
+  h += card('mmr-wide is-powers', 'Narrative powers', powers);
+  h += card('mmr-wide', 'Narrative limitations', (p.limitations || []).length ? mmrLabelListHTML(p.limitations, mmrLimitationRule) : '');
+  h += card('mmr-wide', 'Narrative items', (p.narrativeItems || []).length ? mmrLabelListHTML(p.narrativeItems, mmrItemRule) : '');
+  h += card('mmr-wide', 'Traits', (p.traits || []).length ? mmrLabelListHTML(p.traits, mmrTraitRule) : '');
+  h += card('mmr-wide', 'Tags', (p.tags || []).length ? mmrLabelListHTML(p.tags, mmrTagRule) : '');
+  h += card('mmr-wide', 'History', p.history ? `<div class="mmr-prose">${esc(p.history)}</div>` : '');
+  return h + '</div>';
+}
+
 // What the sheet shows of a character a save OWNS — which, for one copied from the
 // book, is their own data now and not the book's row (own.js). A hand-built one gets
 // the blocks in SYS.schema and, at M4, the wizard; until then it is pointed at the
@@ -664,7 +697,8 @@ function mmrNpcRulesBody(n) {
   if (!n) return '';
   const groups = mmrRowPowerGroups(n);
   const traits = mmrSplitList(n.traits), tags = mmrSplitList(n.tags);
-  if (!groups.length && !traits.length && !tags.length && !n.items) return '';
+  const limits = mmrSplitList(n.limitations), nItems = mmrSplitList(n.narrativeItems);
+  if (!groups.length && !traits.length && !tags.length && !n.items && !limits.length && !nItems.length) return '';
   mmrApplyRulesPref();
   const sec = (title, body) => body
     ? `<div class="label mb-1" style="margin-top:10px">${esc(title)}</div>${body}` : '';
@@ -681,6 +715,9 @@ function mmrNpcRulesBody(n) {
   const p = n.profile ? mmrProfile(n.profile) : null;
   if (p && p.items && p.items.length && n.items === mmrItemText(p)) h += sec(mmrItemsTitle(p.items), mmrItemsHTML(p.items));
   else if (n.items) h += sec('Items', `<div class="mmr-eff" style="white-space:pre-line">${esc(n.items)}</div>`);
+  // Rank X (Secret Wars): names, so a name with no rule (Galactus' Taa II) just shows as itself.
+  h += sec('Narrative limitations', limits.length ? mmrLabelListHTML(limits, mmrLimitationRule) : '');
+  h += sec('Narrative items', nItems.length ? mmrLabelListHTML(nItems, mmrItemRule) : '');
   h += sec('Traits', traits.length ? mmrLabelListHTML(traits, mmrTraitRule) : '');
   h += sec('Tags', tags.length ? mmrLabelListHTML(tags, mmrTagRule) : '');
   return h + '</div>';
@@ -779,6 +816,7 @@ function mmrSheetPrintBody(ch) {
     if (it.restrictions && it.restrictions.length) h += head('Restrictions') + defs(it.restrictions, mmrItemRule);
     if (it.traits && it.traits.length) h += head('Traits') + defs(it.traits, mmrTraitRule);
     if (it.tags && it.tags.length) h += head('Tags') + defs(it.tags, mmrTagRule);
+    if (it.note) h += entry('Note', '', '', it.note);
   });
   if (p.traits && p.traits.length) h += head('Traits') + defs(p.traits, mmrTraitRule);
   if (p.tags && p.tags.length) h += head('Tags') + defs(p.tags, mmrTagRule);

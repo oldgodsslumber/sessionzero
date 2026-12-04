@@ -49,7 +49,8 @@ function mmrItemText(p) {
   return (p.items || []).map(it => it.name + ' (' + it.kind + ', Power Value ' + it.value + '): ' + (it.powers || []).join(', ')
     + ((it.restrictions || []).length ? '; Restrictions: ' + it.restrictions.join(', ') : '')
     + ((it.traits || []).length ? '; Traits: ' + it.traits.join(', ') : '')
-    + ((it.tags || []).length ? '; Tags: ' + it.tags.join(', ') : '')).join('\n');
+    + ((it.tags || []).length ? '; Tags: ' + it.tags.join(', ') : '')
+    + (it.note ? '; Note: ' + it.note : '')).join('\n');
 }
 
 // ─── the copy a table keeps ──────────────────────────────────────────────────
@@ -63,6 +64,7 @@ function mmrItemText(p) {
 // every later save.
 function mmrRosterRow(p, profileId) {
   const prof = profileId || p.id || '';
+  if (p.rankX) return mmrRankXRow(p, prof);
   const row = {
     type: p.kind, name: p.name || '', rank: p.rank,
     health: p.health, healthDR: p.healthDR, focus: p.focus, focusDR: p.focusDR,
@@ -75,6 +77,21 @@ function mmrRosterRow(p, profileId) {
   };
   if (prof) row.profile = prof;
   if (p.items && p.items.length) row.items = mmrItemText(p);   // only where there are any: never undefined
+  return row;
+}
+
+// A Rank X being (Secret Wars) has no numbers, so its row has none either: every key here
+// is a string, because an absent stat read as `p.health` would be the `undefined` that
+// wedges every save. Rank is the letter, which the readout shows as "Rank X".
+function mmrRankXRow(p, prof) {
+  const row = {
+    type: p.kind, name: p.name || '', rank: 'X',
+    otherNames: p.otherNames || '', origin: p.origin || '', associates: p.associates || '', base: p.base || '',
+    traits: p.traits.join(', '), tags: p.tags.join(', '), powers: mmrPowerText(p),
+    limitations: (p.limitations || []).join(', '), narrativeItems: (p.narrativeItems || []).join(', '),
+    history: p.history || '', behavior: p.behavior || '',
+  };
+  if (prof) row.profile = prof;
   return row;
 }
 
@@ -105,7 +122,9 @@ function mmrHeroRow(ch) {
 
 function mmrPlayProfile(id) {
   const p = mmrProfile(id);
-  if (!p) return;
+  // Rank X is the Narrator's alone: the book's narrative powers are "for use only by
+  // characters controlled by the Narrator", and there is no sheet without numbers.
+  if (!p || p.rankX) return;
   // The sheet a new table opens on is blank. Fill that in rather than leave an empty
   // save and an unnamed roster row behind.
   const cur = S.char;
@@ -141,7 +160,7 @@ function mmrOfficialMatches() {
   const q = _mmrOfficialQuery.trim().toLowerCase();
   return MMR_PROFILES.filter(p => (!_mmrOfficialKind || p.kind === _mmrOfficialKind)
     && (!_mmrOfficialBook || (p.book || 'core') === _mmrOfficialBook)
-    && (!q || (p.name + ' ' + (p.realName || '') + ' ' + (p.teams || '')).toLowerCase().indexOf(q) >= 0));
+    && (!q || (p.name + ' ' + (p.realName || p.otherNames || '') + ' ' + (p.teams || p.associates || '')).toLowerCase().indexOf(q) >= 0));
 }
 
 function mmrOfficialCardsHTML() {
@@ -164,7 +183,7 @@ function mmrOfficialCardsHTML() {
       // column with a paragraph of rules text squeezed down it.
       h += `<div class="npc-card-body">${mmrStatBlockHTML(p, { wide: true })}<div class="npc-card-acts">`;
       h += `<button class="btn btn-gold btn-xs" onclick="mmrAddProfileToTable('${esc(p.id)}')">${onTable ? 'Add another' : 'Add to table'}</button>`;
-      h += `<button class="btn btn-secondary btn-xs" onclick="mmrPlayProfile('${esc(p.id)}')">Play as ${esc(lex('hero'))}</button>`;
+      if (!p.rankX) h += `<button class="btn btn-secondary btn-xs" onclick="mmrPlayProfile('${esc(p.id)}')">Play as ${esc(lex('hero'))}</button>`;
       h += `</div></div>`;
     }
     return h + `</div>`;

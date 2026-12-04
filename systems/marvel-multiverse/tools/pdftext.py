@@ -20,8 +20,14 @@ WATERMARK = re.compile(r'Order #\d+')
 # hyphen "o\xad en"); none of them occurs in the core book. Checked by listing every character
 # of each book outside printable ASCII, control characters included. The Avengers Expansion's
 # add nine of their own ("a\x85 er", "o\x8e en", "a\xa7 er", even an acute accent "Fi\xb4y").
+# Secret Wars adds thirty-five more, low control codes among them ("Gi\x01 ed", "o\x02 en",
+# "A\x07 er", "a\x7f  tha"); its \xa9 is a real copyright sign and stays. Its \xa0 is both:
+# "ft" inside a word ("A\xa0 er"), a real no-break space at a paragraph's end ("zombie.\xa0").
 FT = ('\x97\x9c\x1c\x1d\x05\xaa\xba\x8a\x93\x91\x86\x98\x8b\x8f\xad'
-      '\x85\xa7\x8e\x9a\x84\x1e\x88\x16\xb4')
+      '\x85\xa7\x8e\x9a\x84\x1e\x88\x16\xb4'
+      '\x01\x02\x03\x04\x06\x07\x0b\x0c\x0e\x0f\x11\x12\x14\x17\x7f'
+      '\x80\x81\x82\x83\x87\x89\x8c\x8d\x90\x92\x94\x95\x96\x99\x9b\x9d\x9e\x9f\xa2')
+NBSP_FT = re.compile('(?<=[A-Za-z])\xa0 (?=[a-z])')
 LIG = {'\ufb00': 'ff', '\ufb01': 'fi', '\ufb02': 'fl', '\ufb03': 'ffi', '\ufb04': 'ffl'}
 LIG.update({c: 'ft' for c in FT})
 LIG['\xac'] = '#'      # Spider-Verse sets the issue number sign as "\u00ac": "Amazing Spider-Man \u00ac182"
@@ -33,6 +39,7 @@ LIG_SPACE = re.compile('([\ufb03\ufb04])  |([\ufb00-\ufb02' + FT + ']) ')
 BULLET = re.compile('^[\u25c6\u2022\u25b6\u25cf]\\s*')
 
 def clean(t):
+    t = NBSP_FT.sub('ft', t)
     t = LIG_SPACE.sub(lambda m: m.group(1) or m.group(2), t)
     for k, v in LIG.items():
         t = t.replace(k, v)
@@ -45,6 +52,16 @@ def clean(t):
     t = t.replace('‘', "'").replace('’', "'").replace('“', '"').replace('”', '"')
     return unicodedata.normalize('NFC', t)
 
+# Secret Wars sets a few headings ("Infinity Stones", "Ultimate Nullifier", "Rank X Profiles")
+# in a font whose text layer is the glyph index: every letter 29 code points low, \x03 the
+# space, Ƃ the "fi" ligature (with its pseudo-space). Other text in the same font is
+# plain, and a shifted span is the one that carries \x03.
+def unshift(s):
+    if s['font'] != 'AuthenticSansCom-Medium' or '\x03' not in s['text']:
+        return s['text']
+    t = s['text'].replace('Ƃ\x03', 'fi').replace('Ƃ', 'fi')
+    return ''.join(' ' if c == '\x03' else chr(ord(c) + 29) if 0x04 <= ord(c) < 0x62 else c for c in t).strip()
+
 def rows_of(page):
     sx, sy = W / page.rect.width, H / page.rect.height
     rows = []
@@ -52,7 +69,7 @@ def rows_of(page):
         for l in b.get('lines', []):
             if l['dir'][0] < 0.9:          # rotated running heads and side labels
                 continue
-            t = clean(''.join(s['text'] for s in l['spans'])).strip()
+            t = clean(''.join(unshift(s) for s in l['spans'])).strip()
             if not t or WATERMARK.search(t):
                 continue
             body = [s for s in l['spans'] if s['text'].strip() and not BULLET.match(s['text'])] or l['spans']
@@ -94,13 +111,14 @@ def rows_of(page):
 # ..." as powers). The panel is a filled shape in the drawing layer, so it is found by that:
 # every row whose centre lies inside it gets `box` (its index in the page's `boxes`), and
 # the tab's own row gets `boxLabel`. No core or Spider-Verse page has such a panel.
-ITEM_FILL = (0.512, 0.029, 0.0)
+# Secret Wars prints the same panel a shade darker.
+ITEM_FILLS = [(0.512, 0.029, 0.0), (0.476, 0.0, 0.0)]
 def item_boxes(page, rows):
     sx, sy = W / page.rect.width, H / page.rect.height
     out = []
     for d in page.get_drawings():
         f, r = d.get('fill'), d['rect']
-        if not f or any(abs(a - b) > 0.01 for a, b in zip(f, ITEM_FILL)):
+        if not f or not any(all(abs(a - b) <= 0.01 for a, b in zip(f, c)) for c in ITEM_FILLS):
             continue
         x0, y0, x1, y1 = r.x0 * sx, r.y0 * sy, r.x1 * sx, r.y1 * sy
         if x1 - x0 < 150 or y1 - y0 < 100:
@@ -146,7 +164,10 @@ for n in range(PLO, PHI + 1):
     dx, dy = ab['x0'] - 94, ab['y0'] - 692
     def R(a, b, c, d):
         a, b, c, d = a + dx, b + dy, c + dx, d + dy
-        hit = [r for r in rows if a <= (r['x0'] + r['x1']) / 2 <= c and b <= (r['y0'] + r['y1']) / 2 <= d]
+        # Secret Wars prints each ability's name under its score, and LOGIC's falls inside
+        # the score's box ("LOGIC 5"); a word in capitals is never a number.
+        hit = [r for r in rows if a <= (r['x0'] + r['x1']) / 2 <= c and b <= (r['y0'] + r['y1']) / 2 <= d
+               and not re.fullmatch(r'[A-Z]{3,}', r['t'].strip())]
         return [' '.join(r['t'] for r in sorted(hit, key=lambda r: r['x0'])), 1.0 if hit else 0.0]
     rec = {'dx': dx, 'dy': dy, 'abil': {}, 'dmg': {}}
     rec['rank'] = R(565, 197, 665, 280)

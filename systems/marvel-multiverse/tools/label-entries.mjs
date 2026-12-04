@@ -52,7 +52,8 @@ function section(spec) {
     if (spec.until && squash(t) === squash(spec.until)) { done = true; return; }
     if (!t) { lines.push({ blank: true, pdf, page }); return; }
     if (/^\d{1,3}$/.test(t) || /^Art by /i.test(t) || /^\/?\d+\/?\s*[A-Z ]+$/.test(t)) return;
-    if (!/[a-z]/.test(t) && t.length < 12) return;       // words in the art ("FREE", "HUGS")
+    // Words in the art ("FREE", "HUGS"), unless the line is a heading asked for ("ISO-8").
+    if (!/[a-z]/.test(t) && t.length < 12 && !spec.names.some(n => squash(n) === squash(t))) return;
     lines.push({ t, pdf, page });
   });
   return lines;
@@ -102,6 +103,23 @@ function entries(spec) {
     for (let i = 0; i < L.length; i++) {
       const l = L[i], prev = L[i - 1];
       const opensList = prev && /:$/.test(prev.t) && l.ind;
+      // Secret Wars draws its bullets as art and sets the items flush ("Examples include:" /
+      // "Lycanthropy" / "The Hunger virus"), then indents the paragraph after. Short capitalised
+      // lines with no closing stop, after a colon, are that kind of list.
+      const flatItem = x => x && !x.ind && x.t.length < 40 && /^[A-Z]/.test(x.t) && !/[.!?]$|:/.test(x.t);
+      if (list && list.flat) {
+        if (flatItem(l)) { list.items.push([l.t]); continue; }
+        blocks.push({ list: list.items });
+        list = null;
+        para = [l.t];
+        blocks.push(para);
+        continue;
+      }
+      if (prev && /:$/.test(prev.t) && flatItem(l) && flatItem(L[i + 1])) {
+        list = { flat: true, items: [[l.t]] };
+        para = null;
+        continue;
+      }
       if (list) {
         if (l.ind) {
           const item = list.items[list.items.length - 1];
@@ -145,6 +163,7 @@ function entries(spec) {
 }
 
 const result = {};
-['traits', 'tags', 'narrative', 'itemPowers', 'itemRestrictions'].forEach(k => { if (X[k]) result[k] = entries(X[k]); });
+// Secret Wars adds narrative limitations (Rank X) and narrative items, both read like a trait.
+['traits', 'tags', 'narrative', 'limitations', 'narrativeItems', 'itemPowers', 'itemRestrictions'].forEach(k => { if (X[k]) result[k] = entries(X[k]); });
 fs.writeFileSync(path.join(dir, 'labels.json'), JSON.stringify(result, null, 1));
 Object.keys(result).forEach(k => console.log(k + ': ' + Object.keys(result[k]).length));
