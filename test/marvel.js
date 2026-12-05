@@ -523,12 +523,74 @@ function check(name, fn) {
     const r = ev("(function(){prLoadPrefs();delete _prOpts.land;var d=prSheetLand();var body=prBuildBody();"
       + "var sheets=(body.match(/class=\"pg pr-sheet\"/g)||[]).length,pages=(body.match(/class=\"pg[ \"]/g)||[]).length;"
       + "var css=dcSheetCSS();_prOpts.land=false;var off=prSheetLand();delete _prOpts.land;"
-      + "return [d,sheets>0,pages>sheets||pages===sheets,/@page wide\\{size:letter landscape/.test(css),/body\\.land \\.pg\\.pr-sheet\\{page:wide\\}/.test(css),off,/class=\"pr-top\"/.test(body)];})()");
+      + "return [d,sheets>0,pages>sheets||pages===sheets,/@page wide\\{size:letter landscape/.test(css),/body\\.land>\\.pg\\.pr-sheet\\{page:wide\\}/.test(css),off,/class=\"pr-top\"/.test(body)];})()");
     return r.join() === 'true,true,true,true,true,false,true' || JSON.stringify(r);
   });
   check('[print] a heading is inside the block of its first entry, so it cannot end a column alone', () => {
     const body = ev('prBuildBody()');
     return !/<\/div><div class="pr-blk-t">[^<]*<\/div><div class="pr-blk">/.test(body) || 'a heading sits between blocks';
+  });
+  check('[print] the preview lays a sheet into real pages of two real columns', () => {
+    // The columns used to be a CSS multi-column box, cut into pages however the browser
+    // chose. The preview now cuts it itself. JSDOM has no layout, so heights here are
+    // counted: a fixed size for each kind of piece, which is enough to prove the
+    // arithmetic (order kept, nothing lost, nothing over the edge, both columns used).
+    const html = ev("(function(){var keep=_prSel.slice(),land=_prOpts.land,cap='',o=window.open;"
+      + "window.open=function(){return{document:{write:function(h){cap=h},close:function(){}},focus:function(){},print:function(){}}};"
+      + "try{_prSel=[{k:'hero',id:'@self',d:'full'}];_prOpts.land=true;prOpenDoc();}finally{window.open=o;_prSel=keep;"
+      + "if(land===undefined)delete _prOpts.land;else _prOpts.land=land;prSavePrefs();}return cap;})()");
+    if (!/function pvFlow\(/.test(html)) return 'the preview carries no page flow';
+    const names = s => (s.match(/<span class="pr-nm">[^<]*<\/span>/g) || []);
+    const before = names(html.slice(0, html.indexOf('<scr' + 'ipt>')));
+    if (before.length < 12) return 'too few entries to test with: ' + before.length;
+    const sized = { 'pr-blk': 60, 'pr-keep': 60, 'pr-top': 250, 'pg-h': 30, 'pr-id': 30, 'pr-note': 30, 'pr-bg': 30, 'pr-cont': 30 };
+    const fake = el => {
+      for (const k of Object.keys(sized)) if (el.classList.contains(k)) return sized[k];
+      const kids = [].slice.call(el.children).map(fake);
+      if (el.classList.contains('pr-fl')) return Math.max(0, ...kids);
+      return kids.reduce((a, b) => a + b, 0);
+    };
+    const perr = [];
+    const vc = new VirtualConsole();
+    vc.on('jsdomError', e => perr.push(e.message));
+    const pd = new JSDOM(html, {
+      runScripts: 'dangerously', virtualConsole: vc,
+      beforeParse(win) {
+        Object.defineProperty(win.HTMLElement.prototype, 'offsetHeight', { get() { return fake(this); } });
+      },
+    });
+    const doc = pd.window.document;
+    if (perr.length) return 'the preview script threw: ' + perr[0];
+    const pages = [].slice.call(doc.querySelectorAll('body>.pg.pv-flowed'));
+    if (pages.length < 2) return 'pages ' + pages.length;
+    if (doc.querySelector('.pr-cols')) return 'a multi-column box is left';
+    if (doc.querySelectorAll('body>.pg.pr-sheet:not(.pv-flowed)').length) return 'the unflowed sheet is still there';
+    const after = names(doc.body.innerHTML);
+    if (after.join('|') !== before.join('|')) return 'entries lost or reordered: ' + before.length + ' -> ' + after.length;
+    const H = Math.round((8.5 - 1) * 96) - 10;
+    const over = pages.map(p => fake(p)).filter(h => h > H);
+    if (over.length) return 'a page is over its height: ' + over.join(',');
+    const lone = pages.filter(p => [].slice.call(p.querySelectorAll('.pr-fl')).some(r => !r.children[1].children.length && r.children[0].children.length > 1));
+    if (lone.length) return 'a row with more than one entry left its right column empty';
+    // Portrait, from the same document: the tick in the preview's own bar.
+    doc.body.classList.remove('land');
+    pd.window.pvReflow();
+    const again = names(doc.body.innerHTML);
+    if (again.join('|') !== before.join('|')) return 'reflowing lost entries: ' + again.length;
+    const tall = [].slice.call(doc.querySelectorAll('body>.pg.pv-flowed')).map(p => fake(p)).filter(h => h > Math.round(10 * 96) - 10);
+    return !tall.length || 'a portrait page is over its height';
+  });
+  check('[print] a sheet that shares its page does not turn the page', () => {
+    // Four cards, or two halves, to a sheet: only a section that IS the page is named
+    // landscape, or the first card took a page of its own, the wrong way round.
+    const css = ev('dcSheetCSS()');
+    return (!/body\.land \.pg\.pr-sheet\{page:wide\}/.test(css) && /body\.land>\.pg\.pr-sheet\{page:wide\}/.test(css)) || 'any nested sheet still turns';
+  });
+  check("[print] a teammate's hero prints what its row holds, not an unnamed blank", () => {
+    const r = ev("(function(){var keep=_prSel.slice();var row=Object.assign(mmrHeroRow(S.char),{id:'t-mate',heroId:'t-mate-h',fromHero:true,remoteOwner:'u2',name:'Teammate Hero'});"
+      + "S.npcs.push(row);var body='';try{_prSel=[{k:'player',id:'t-mate',d:'full'}];body=prBuildBody();}finally{_prSel=keep;S.npcs.splice(S.npcs.indexOf(row),1);}return body;})()");
+    if (/Unnamed|No Hero yet/.test(r)) return 'still the blank sheet';
+    return /Teammate Hero/.test(r) || r.slice(0, 160);
   });
   check('[print] the document is signed with this game, not another', () => {
     const name = ev('prGameName()');

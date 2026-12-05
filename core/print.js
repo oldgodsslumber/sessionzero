@@ -252,20 +252,42 @@ body.a4 .sheet,body.a4 .pg{max-width:8.27in}
    Health, Focus and Karma boxes share one row. */
 @page wide{size:letter landscape;margin:.5in}
 .pr-top{display:block}
-body.land .pg.pr-sheet{page:wide}
-body.land .pr-sheet .pr-top{display:grid;grid-template-columns:1.75fr 1fr;gap:6pt;margin-bottom:6pt;align-items:stretch}
-body.land .pr-sheet .pr-top .pr-band,body.land .pr-sheet .pr-top .pr-vband{margin-bottom:0}
-body.land .pr-sheet .pr-vband{grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr}
-body.land .pr-sheet .pr-vt.is-misc{grid-column:1 / -1}
-body.land .pr-sheet .pr-bg{grid-template-columns:repeat(6,auto);justify-content:start;gap:1pt 18pt}
-body.land .pr-sheet .pr-cols{column-gap:22px}
+body.land>.pg.pr-sheet{page:wide}
+body.land>.pg.pr-sheet .pr-top{display:grid;grid-template-columns:1.75fr 1fr;gap:6pt;margin-bottom:6pt;align-items:stretch}
+body.land>.pg.pr-sheet .pr-top .pr-band,body.land>.pg.pr-sheet .pr-top .pr-vband{margin-bottom:0}
+body.land>.pg.pr-sheet .pr-vband{grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr}
+body.land>.pg.pr-sheet .pr-vt.is-misc{grid-column:1 / -1}
+body.land>.pg.pr-sheet .pr-bg{grid-template-columns:repeat(6,auto);justify-content:start;gap:1pt 18pt}
+body.land>.pg.pr-sheet .pr-cols{column-gap:22px}
 @media screen{
-  body.land.previewing .pg.pr-sheet{max-width:11in;min-height:7.5in}
-  body.land.a4.previewing .pg.pr-sheet{max-width:11.69in;min-height:7.27in}
+  body.land.previewing>.pg.pr-sheet{max-width:11in;min-height:7.5in}
+  body.land.a4.previewing>.pg.pr-sheet{max-width:11.69in;min-height:7.27in}
 }
 @media print{
-  body.land.previewing .pg.pr-sheet{min-height:7.5in}
-  body.land.a4.previewing .pg.pr-sheet{min-height:7.27in}
+  body.land.previewing>.pg.pr-sheet{min-height:7.5in}
+  body.land.a4.previewing>.pg.pr-sheet{min-height:7.27in}
+}
+/* ── sheets laid into pages by the preview (pvFlow) ─────────────────────
+   Each section is one sheet of paper and holds two real columns, so nothing here
+   depends on how a browser breaks a multi-column box across pages. On screen the
+   section is the paper's own size, so the preview is the print. */
+.pr-rowcard .card4{border:0;padding:0;min-height:0}
+.pv-in{display:flow-root}
+.pr-fl{display:flex;align-items:flex-start;gap:14px}
+.pr-fc{flex:1 1 0;min-width:0}
+.pr-keep{margin:0}
+body.land>.pg.pr-sheet .pr-fl{gap:22px}
+.pr-cont{font-family:'Oswald',sans-serif;font-size:7pt;font-weight:500;letter-spacing:1px;text-transform:uppercase;
+  color:#68786a;border-bottom:.75pt solid #bbb;padding-bottom:3pt;margin-bottom:8pt}
+@media screen{
+  body.previewing>.pg.pr-sheet.pv-flowed{display:block;width:8.5in;max-width:none;height:11in;min-height:0}
+  body.a4.previewing>.pg.pr-sheet.pv-flowed{width:8.27in;height:11.69in}
+  body.land.previewing>.pg.pr-sheet.pv-flowed{width:11in;height:8.5in}
+  body.land.a4.previewing>.pg.pr-sheet.pv-flowed{width:11.69in;height:8.27in}
+}
+@media print{
+  body.previewing>.pg.pr-sheet.pv-flowed,body.land.previewing>.pg.pr-sheet.pv-flowed,
+  body.a4.previewing>.pg.pr-sheet.pv-flowed,body.land.a4.previewing>.pg.pr-sheet.pv-flowed{min-height:0}
 }
 `;}
 
@@ -1196,8 +1218,12 @@ function prBuildBody(){
           const reg=(S.regions||[])[+mm[1]];title=mm[2]!==undefined?(((reg.cells||[])[+mm[2]]||{}).subZone||{}).name||'Sub-zone':(reg&&reg.name)||lexU('region');
           noteTOC('Maps',title);}
         else{const r=prResolveChar(s);if(!r)return;
+          const _row=(s.k!=='hero'&&s.k!=='slot')?prRawNpc(s):null;
           html=(typeof sysUsesBlocks==='function'&&sysUsesBlocks())
-            ? prBlockSheetHTML(r.ch,{kicker:(r.role||'').toUpperCase()+' SHEET'})
+            // A teammate's hero arrives as a roster row, not as a save. Read as a
+            // character it has no sheet, and printed as "Unnamed" with every score 0.
+            ? (_row?prPage(_row.name||'Unnamed',(r.role||'').toUpperCase(),'<div class="pr-rowcard">'+prNpcCard(_row)+'</div>')
+              : prBlockSheetHTML(r.ch,{kicker:(r.role||'').toUpperCase()+' SHEET'}))
             : sheetBodyHTML(r.ch,{series:r.series,half:d==='half',kicker:(r.role||'').toUpperCase()+' SHEET'});
           title=(typeof sysCharName==='function'&&sysCharName(r.ch))||r.ch.costumedName||'Sheet';
           noteTOC(r.isOwn?lexU('heroes'):lexU('npcs'),title);}
@@ -1250,6 +1276,126 @@ function prBuildBody(){
   return out||'<div class="pg">Nothing selected.</div>';
 }
 
+// ─── laying a sheet into pages ───────────────────────────────────────────
+// Runs inside the preview window, not here: prOpenDoc writes this function's source into
+// the document it opens. A character sheet arrives as one long section whose text sits
+// in a CSS multi-column box, and how that box is cut into printed pages was left to the
+// browser. This cuts it here instead: real page-sized sections, each holding two real
+// columns, filled by measuring. The preview then shows the pages that will print, in any
+// browser, and the columns cannot fold into one.
+// Idempotent. It always starts again from the sheet as it was built, so it can be called
+// when the fonts land, when the paper changes and when Landscape is ticked.
+function pvFlow(){
+  var B=document.body,land=B.classList.contains('land'),a4=B.classList.contains('a4');
+  if(!window._pvSrc){
+    window._pvSrc=[];
+    [].slice.call(document.querySelectorAll('body>.pg.pr-sheet')).forEach(function(pg,i){
+      pg.setAttribute('data-pv',i);window._pvSrc.push(pg.outerHTML);
+    });
+  }
+  // The paper less half an inch of margin all round, and a little kept back: a page a
+  // pixel too full prints a second, empty one.
+  var H=Math.round(((land?(a4?8.27:8.5):(a4?11.69:11))-1)*96)-10;
+  window._pvSrc.forEach(function(src,i){
+    var old=[].slice.call(document.querySelectorAll('body>.pg[data-pv="'+i+'"]'));
+    if(!old.length)return;
+    var tmp=document.createElement('div');tmp.innerHTML=src;
+    var srcPg=tmp.firstChild,made=[];
+    try{
+      var nameEl=srcPg.querySelector('.pg-h-t'),name=nameEl?nameEl.textContent:'';
+      var inner=null,row=null,c1=null,c2=null,avail=0,col=1,own=0;
+      var newPage=function(){
+        var page=document.createElement('section');
+        page.className=srcPg.className+' pv-flowed';page.setAttribute('data-pv',i);
+        inner=document.createElement('div');inner.className='pv-in';page.appendChild(inner);
+        old[0].parentNode.insertBefore(page,old[0]);made.push(page);row=null;own=0;
+        if(made.length>1){
+          var c=document.createElement('div');c.className='pr-cont';
+          c.textContent=name+' \u00b7 page '+made.length;inner.appendChild(c);own=1;
+        }
+      };
+      var dropEmptyRow=function(){
+        if(row&&!c1.firstChild&&!c2.firstChild&&row.parentNode)row.parentNode.removeChild(row);
+      };
+      // The last row of a run is filled left first, which can leave the right column
+      // bare. Move entries across from the foot of the left while that makes the taller
+      // of the two shorter.
+      var balance=function(){
+        if(!row)return;
+        while(c1.childNodes.length>1){
+          var h1=c1.offsetHeight;
+          if(c2.offsetHeight>=h1)break;
+          var last=c1.lastChild;c2.insertBefore(last,c2.firstChild);
+          if(Math.max(c1.offsetHeight,c2.offsetHeight)>=h1){c1.appendChild(last);break;}
+        }
+      };
+      var openRow=function(){
+        var a=H-inner.offsetHeight;
+        // Too little left to start a column in: start the next page instead.
+        if(a<72&&inner.childNodes.length>own){newPage();a=H-inner.offsetHeight;}
+        row=document.createElement('div');row.className='pr-fl';
+        c1=document.createElement('div');c1.className='pr-fc';
+        c2=document.createElement('div');c2.className='pr-fc';
+        row.appendChild(c1);row.appendChild(c2);inner.appendChild(row);avail=a;col=1;
+      };
+      var wide=function(el){
+        balance();dropEmptyRow();row=null;
+        inner.appendChild(el);
+        if(inner.offsetHeight>H&&inner.childNodes.length>own+1){newPage();inner.appendChild(el);}
+      };
+      var item=function(el){
+        if(!row)openRow();
+        var c=col===1?c1:c2;
+        c.appendChild(el);
+        if(c.offsetHeight<=avail)return;
+        if(col===1){col=2;c2.appendChild(el);if(c2.offsetHeight<=avail)return;}
+        // Neither column has room. A fresh page; an entry taller than a whole column
+        // stays where it lands, because nothing better can be done with it.
+        var bare=!c1.firstChild&&c2.childNodes.length===1&&inner.childNodes.length===own+1;
+        if(bare)return;
+        if(el.parentNode)el.parentNode.removeChild(el);
+        dropEmptyRow();newPage();openRow();c1.appendChild(el);
+      };
+      newPage();
+      [].slice.call(srcPg.childNodes).forEach(function(ch){
+        if(ch.nodeType!==1)return;
+        if(!ch.classList.contains('pr-cols')){wide(ch);return;}
+        // A heading with nothing under it yet travels with what follows it.
+        var held=[];
+        [].slice.call(ch.childNodes).forEach(function(k){
+          if(k.nodeType!==1)return;
+          if(k.classList.contains('pr-blk-t')){held.push(k);return;}
+          var el=k;
+          if(held.length){
+            el=document.createElement('div');el.className='pr-keep';
+            held.forEach(function(x){el.appendChild(x);});el.appendChild(k);held=[];
+            if(k.classList.contains('pr-wide'))el.className+=' pr-wide';
+          }
+          if(el.classList.contains('pr-wide'))wide(el);else item(el);
+        });
+        held.forEach(function(x){item(x);});
+        balance();dropEmptyRow();row=null;
+      });
+      old.forEach(function(o){if(o.parentNode)o.parentNode.removeChild(o);});
+    }catch(e){
+      // Anything wrong, and the sheet goes back to how it was built: the browser's own
+      // columns are still a sheet, where half a layout is not.
+      made.forEach(function(p){if(p.parentNode)p.parentNode.removeChild(p);});
+      if(!old[0].parentNode)return;
+      old.slice(1).forEach(function(o){if(o.parentNode)o.parentNode.removeChild(o);});
+      var back=document.createElement('div');back.innerHTML=src;
+      old[0].parentNode.replaceChild(back.firstChild,old[0]);
+      if(window.console&&console.error)console.error('print layout',e);
+    }
+  });
+  var n=document.querySelectorAll('body>.pg.pv-flowed').length;
+  B.setAttribute('data-pv-pages',n);
+  // The count beside the title was an estimate. Where every page is one of these, it
+  // is now known.
+  var lbl=document.getElementById('pv-pages');
+  if(lbl&&n&&document.querySelectorAll('body>.pg,body>.sheet').length===n)lbl.textContent=n+' page'+(n===1?'':'s');
+}
+
 function prOpenDoc(){
   prLoadPrefs();
   // Nothing ticked used to mean nothing happened at all — no window, no
@@ -1262,12 +1408,18 @@ function prOpenDoc(){
   const bar=`<div id="pv-bar"><span class="pv-t">${prE(prGameName())} · Print</span><span id="pv-pages">≈${n} sheet${n===1?'':'s'}</span>`
     +`<label><input type="checkbox" ${_prOpts.ink?'checked':''} onchange="document.body.classList.toggle('ink-saver',this.checked)"> Ink saver</label>`
     +`<label><input type="checkbox" ${_prOpts.guides?'checked':''} onchange="document.body.classList.toggle('guides',this.checked);document.body.classList.toggle('no-guides',!this.checked)"> Cut guides</label>`
-    +(hasSheet?`<label><input type="checkbox" ${prSheetLand()?'checked':''} onchange="document.body.classList.toggle('land',this.checked)"> Landscape sheets</label>`:'')
+    +(hasSheet?`<label><input type="checkbox" ${prSheetLand()?'checked':''} onchange="document.body.classList.toggle('land',this.checked);pvReflow()"> Landscape sheets</label>`:'')
     +`<select onchange="pvPaper(this.value)"><option value="letter" ${_prOpts.paper==='letter'?'selected':''}>Letter</option><option value="a4" ${_prOpts.paper==='a4'?'selected':''}>A4</option></select>`
     +`<button onclick="window.print()">🖨 Print</button><style id="pv-page"></style></div>`;
   const script='function pvPaper(v){document.body.classList.toggle("a4",v==="a4");'
-    +'document.getElementById("pv-page").textContent="@page{size:"+(v==="a4"?"A4":"letter")+" portrait;margin:.5in}@page wide{size:"+(v==="a4"?"A4":"letter")+" landscape;margin:.5in}";}'
-    +'pvPaper('+JSON.stringify(_prOpts.paper)+');';
+    +'document.getElementById("pv-page").textContent="@page{size:"+(v==="a4"?"A4":"letter")+" portrait;margin:.5in}@page wide{size:"+(v==="a4"?"A4":"letter")+" landscape;margin:.5in}";if(window.pvReflow)pvReflow();}'
+    +pvFlow.toString()
+    // Now, so the pages are right at once; again when the faces have loaded, because a
+    // heading set in the fallback face is a different height.
+    +'function pvReflow(){try{pvFlow();}catch(e){}}'
+    +'pvPaper('+JSON.stringify(_prOpts.paper)+');pvReflow();'
+    +'if(document.fonts&&document.fonts.ready)document.fonts.ready.then(pvReflow);'
+    +'window.addEventListener("load",pvReflow);';
   const title=((currentUniverse()&&currentUniverse().name)||prGameName())+' — Print';
   dcOpenPrintDoc(prE(title),bar+body,{bodyClass:cls,script:script});
 }
