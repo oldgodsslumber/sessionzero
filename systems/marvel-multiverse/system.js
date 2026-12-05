@@ -43,20 +43,24 @@ registerSystem({
   // boxes (nine or eleven for a longer issue, or none for a quiet one). core/log.js.
   soloIssues: { book: 'Solo Rules', gaugePage: 17, alertPage: 6 },
 
-  // The official characters open first, because a new table has nothing else here yet.
-  // Heroes, Villains and Others are that table's own copies, which sync through Firebase.
+  // The tab opens on the cast: the characters this table is playing with, its own copies,
+  // which sync through Firebase, on one page under Heroes, Villains and Others. Everybody
+  // the books print is behind its Add button (the `official` kind, which has no tab).
   npc: {
     label: 'Narrator Character',
     title: 'Narrator Characters',
-    panelHint: 'The official characters, and the ones at your table.',
+    panelHint: 'The characters in play at your table.',
     kinds: () => [
-      { id: 'official', label: 'Official', render: mmrOfficialPanelHTML },
+      { id: 'cast', label: 'Cast', group: ['hero', 'villain', 'other'],
+        add: { to: 'official', label: '+ Add a character' },
+        empty: 'Nobody is in play yet. Add a character from the books, or make your own with the Edit switch.' },
+      { id: 'official', label: 'Add a character from the books', render: mmrOfficialPanelHTML, hidden: true, parent: 'cast' },
       // The books' items, vehicles and starships: shelves beside the characters (shelf.js).
       { id: 'items', label: 'Items', render: mmrItemShelfHTML },
       { id: 'vehicles', label: 'Vehicles', render: mmrVehicleShelfHTML },
-      { id: 'hero', label: 'Heroes', one: 'Hero' },
-      { id: 'villain', label: 'Villains', one: 'Villain' },
-      { id: 'other', label: 'Others', one: 'Other' },
+      { id: 'hero', label: 'Heroes', one: 'Hero', hidden: true, parent: 'cast' },
+      { id: 'villain', label: 'Villains', one: 'Villain', hidden: true, parent: 'cast' },
+      { id: 'other', label: 'Others', one: 'Other', hidden: true, parent: 'cast' },
     ],
     // A hero played from a profile shows that profile on the table's roster.
     fromHero: (ch) => mmrHeroRow(ch),
@@ -114,6 +118,7 @@ registerSystem({
     advLabel: 'Edge or trouble',
     advOptions: MMR_ADV,
     entries: mmrRollEntries,
+    formHead: mmrDiceFormHead,
     formExtra: mmrDiceFormExtra,
     readForm: mmrDiceReadForm,
     onPick: mmrDiceOnPick,
@@ -130,6 +135,8 @@ registerSystem({
   // character out of the book into one 2,000-word paragraph. A pack that can set
   // its own prose for paper says so here.
   sheetPrint: mmrSheetPrintHTML,
+  // A Marvel sheet is mostly rules text: it prints landscape unless the player says otherwise.
+  sheetPrintLandscape: true,
 
   schema: {
     identity: ['name'],

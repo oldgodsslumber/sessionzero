@@ -2248,7 +2248,7 @@ function boot(entry) {
     ev("S.char=SYS.newCharacter();dccSetFloor(1);dccFinishCreation(S.char);");
     ev("S.char.name='Fenwick';S.char.creation={step:0,complete:true};");
     ev("showTab('print');prClear();prToggle('hero','@self','full');");
-    const real = (ev("prBuildBody()").match(/class="pg"/g) || []).length;
+    const real = (ev("prBuildBody()").match(/class="pg[ "]/g) || []).length;
     const said = ev("prPageCount()");
     return real === said || 'the centre says ' + said + ' page(s) for a ' + real + '-page document';
   });

@@ -244,6 +244,29 @@ body.previewing{padding-top:44px}
   body.previewing .sheet-half{padding:10px}}
 @page{size:letter portrait;margin:.5in}
 body.a4 .sheet,body.a4 .pg{max-width:8.27in}
+/* ── landscape character sheets ─────────────────────────────────────────
+   A named page, so only the sheets turn: a map, the log and a page of cards in the same
+   document stay upright. The sheet is still two columns, and each is now wide enough
+   that a rule reads as a paragraph instead of a ribbon. The top of the page uses the
+   width instead of the height, which a landscape page has less of: abilities and the
+   Health, Focus and Karma boxes share one row. */
+@page wide{size:letter landscape;margin:.5in}
+.pr-top{display:block}
+body.land .pg.pr-sheet{page:wide}
+body.land .pr-sheet .pr-top{display:grid;grid-template-columns:1.75fr 1fr;gap:6pt;margin-bottom:6pt;align-items:stretch}
+body.land .pr-sheet .pr-top .pr-band,body.land .pr-sheet .pr-top .pr-vband{margin-bottom:0}
+body.land .pr-sheet .pr-vband{grid-template-columns:1fr 1fr;grid-template-rows:auto 1fr}
+body.land .pr-sheet .pr-vt.is-misc{grid-column:1 / -1}
+body.land .pr-sheet .pr-bg{grid-template-columns:repeat(6,auto);justify-content:start;gap:1pt 18pt}
+body.land .pr-sheet .pr-cols{column-gap:22px}
+@media screen{
+  body.land.previewing .pg.pr-sheet{max-width:11in;min-height:7.5in}
+  body.land.a4.previewing .pg.pr-sheet{max-width:11.69in;min-height:7.27in}
+}
+@media print{
+  body.land.previewing .pg.pr-sheet{min-height:7.5in}
+  body.land.a4.previewing .pg.pr-sheet{min-height:7.27in}
+}
 `;}
 
 // One character-shaped object rendered as a sheet body. Feed it S.char, a hero
@@ -367,6 +390,13 @@ function prLoadPrefs(){
     const o=Object.assign({},p.opts||{});delete o.toc;
     _prOpts=Object.assign({contents:false,guides:true,ink:false,paper:'letter'},o);
   }catch(e){_prSel=[];_prOpts={contents:false,guides:true,ink:false,paper:'letter'};}
+}
+// Landscape character sheets. Unset is the pack's own default (SYS.sheetPrintLandscape):
+// a sheet that is mostly rules text reads better sideways; a sheet of short rows does not.
+function prSheetLand(){
+  prLoadPrefs();
+  if(_prOpts.land===true||_prOpts.land===false)return _prOpts.land;
+  return !!(typeof SYS!=='undefined'&&SYS&&SYS.sheetPrintLandscape);
 }
 function prSavePrefs(){try{localStorage.setItem(storeKey('print_prefs'),JSON.stringify({items:_prSel,opts:_prOpts}));}catch(e){}}
 
@@ -540,6 +570,7 @@ function renderPrintCentre(){
   h+=`<label class="pr-opt"><input type="checkbox" ${_prOpts.contents?'checked':''} onchange="prOpt('contents',this.checked)"> Contents page</label>`;
   h+=`<label class="pr-opt"><input type="checkbox" ${_prOpts.guides?'checked':''} onchange="prOpt('guides',this.checked)"> Cut guides on card sheets</label>`;
   h+=`<label class="pr-opt"><input type="checkbox" ${_prOpts.ink?'checked':''} onchange="prOpt('ink',this.checked)"> Ink saver</label>`;
+  if(typeof sysUsesBlocks==='function'&&sysUsesBlocks())h+=`<label class="pr-opt"><input type="checkbox" ${prSheetLand()?'checked':''} onchange="prOpt('land',this.checked)"> Landscape character sheets</label>`;
   h+=`<div style="display:flex;align-items:center;gap:8px;margin-top:6px"><span style="font-size:11px;color:var(--muted)">Size</span><select onchange="prOpt('paper',this.value)" style="font-size:11px;padding:3px 5px"><option value="letter" ${_prOpts.paper==='letter'?'selected':''}>Letter</option><option value="a4" ${_prOpts.paper==='a4'?'selected':''}>A4</option></select></div>`;
   h+=`<div style="font-size:10px;color:var(--muted);margin-top:6px">Ink saver, cut guides and size can also be changed in the preview window.</div></div>`;
   h+=`<button class="btn btn-primary btn-full" ${_prSel.length?'':'disabled'} onclick="prOpenDoc()">🖨 Open print preview</button>`;
@@ -961,13 +992,13 @@ function prBlockSheetHTML(char, opts) {
   if (char.level !== undefined && char.level !== null && char.level !== '') marks.push('Level ' + char.level);
   if (marks.length) kick += ' · ' + marks.join(' · ');
   // The sheet, then a page for what you are carrying, then the Hotlist.
-  return prPage(name, kick, h) + prCarriedPages(char, name, kick);
+  return prPage(name, kick, h, 'pr-sheet') + prCarriedPages(char, name, kick);
 }
 
 // The printed document used to sign every page "Daring Comics" whatever game
 // it came from, so a Marvel character printed under the other game's name.
 function prGameName(){return (typeof SYS!=='undefined'&&SYS&&SYS.name)||'Daring Comics';}
-function prPage(title,kicker,body){return `<section class="pg"><div class="pg-h"><div class="pg-h-t">${prE(title)}</div><div class="pg-h-s">${prE(kicker||prGameName())}</div></div>${body}</section>`;}
+function prPage(title,kicker,body,cls){return `<section class="pg${cls?' '+cls:''}"><div class="pg-h"><div class="pg-h-t">${prE(title)}</div><div class="pg-h-s">${prE(kicker||prGameName())}</div></div>${body}</section>`;}
 
 // A character-shaped object as a quarter-page index card.
 function prCharCard(ch,role){
@@ -1226,14 +1257,16 @@ function prOpenDoc(){
   if(!_prSel.length){alert('Nothing is selected to print yet. Tick what you want — or press "Select everything" — and then open the preview.');return;}
   const body=prBuildBody();
   const n=prPageCount();
-  const cls=['previewing',_prOpts.ink?'ink-saver':'',_prOpts.guides?'guides':'no-guides',_prOpts.paper==='a4'?'a4':''].filter(Boolean).join(' ');
+  const cls=['previewing',_prOpts.ink?'ink-saver':'',_prOpts.guides?'guides':'no-guides',_prOpts.paper==='a4'?'a4':'',prSheetLand()?'land':''].filter(Boolean).join(' ');
+  const hasSheet=body.indexOf('pg pr-sheet')>=0;
   const bar=`<div id="pv-bar"><span class="pv-t">${prE(prGameName())} · Print</span><span id="pv-pages">≈${n} sheet${n===1?'':'s'}</span>`
     +`<label><input type="checkbox" ${_prOpts.ink?'checked':''} onchange="document.body.classList.toggle('ink-saver',this.checked)"> Ink saver</label>`
     +`<label><input type="checkbox" ${_prOpts.guides?'checked':''} onchange="document.body.classList.toggle('guides',this.checked);document.body.classList.toggle('no-guides',!this.checked)"> Cut guides</label>`
+    +(hasSheet?`<label><input type="checkbox" ${prSheetLand()?'checked':''} onchange="document.body.classList.toggle('land',this.checked)"> Landscape sheets</label>`:'')
     +`<select onchange="pvPaper(this.value)"><option value="letter" ${_prOpts.paper==='letter'?'selected':''}>Letter</option><option value="a4" ${_prOpts.paper==='a4'?'selected':''}>A4</option></select>`
     +`<button onclick="window.print()">🖨 Print</button><style id="pv-page"></style></div>`;
   const script='function pvPaper(v){document.body.classList.toggle("a4",v==="a4");'
-    +'document.getElementById("pv-page").textContent="@page{size:"+(v==="a4"?"A4":"letter")+" portrait;margin:.5in}";}'
+    +'document.getElementById("pv-page").textContent="@page{size:"+(v==="a4"?"A4":"letter")+" portrait;margin:.5in}@page wide{size:"+(v==="a4"?"A4":"letter")+" landscape;margin:.5in}";}'
     +'pvPaper('+JSON.stringify(_prOpts.paper)+');';
   const title=((currentUniverse()&&currentUniverse().name)||prGameName())+' — Print';
   dcOpenPrintDoc(prE(title),bar+body,{bodyClass:cls,script:script});

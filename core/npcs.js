@@ -18,13 +18,19 @@ function npcKindLabel(id){
   return (k&&(k.one||k.label))||NPC_TYPE_LABELS_DEFAULT[id]||id;
 }
 // Where an entry gets filed. A kind that draws its own panel holds no entries.
-function npcFirstKind(){return (npcKinds().filter(function(k){return !k.render;})[0]||{}).id||'supporting';}
+// Nor does one that only gathers other kinds onto a page (`group`).
+function npcHolds(k){return !!k&&!k.render&&!Array.isArray(k.group);}
+function npcFirstKind(){return (npcKinds().filter(npcHolds)[0]||{}).id||'supporting';}
 
 // Which tab is open. It cannot be a constant any more: 'supporting' is not a
 // kind of thing in every game.
 function npcTab(){
-  const ids=npcKinds().map(function(k){return k.id;});
+  const kinds=npcKinds(),ids=kinds.map(function(k){return k.id;});
   if(ids.indexOf(_npcTab)<0)_npcTab=ids[0];
+  // A kind with no tab of its own, shown as a group on another kind's page: saving an
+  // entry of that kind lands on the page it is listed on, not on a tab nobody can see.
+  const k=kinds[ids.indexOf(_npcTab)];
+  if(k&&k.hidden&&k.parent&&!k.render&&ids.indexOf(k.parent)>=0)_npcTab=k.parent;
   return _npcTab;
 }
 
@@ -188,16 +194,40 @@ function renderNPCs(){
   const _selfDrawn=typeof _kindDef.render==='function';
   h+=`<div style="display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap;margin-bottom:4px"><div><div class="pg-title">${esc(npcPanelTitle())}</div><div class="pg-sub">${esc(npcPanelHint())}</div></div>${_selfDrawn?'':editToggleBtn(_npcEditMode,'toggleNPCEdit')}</div>`;
   if(!_npcEditMode&&!_selfDrawn)h+=noEditBanner();
-  h+=`<div class="npc-tabs">${npcKinds().map(t=>`<div class="npc-tab ${_tab===t.id?'active':''}" onclick="_npcTab='${esc(t.id)}';renderNPCs()">${esc(t.label)}</div>`).join('')}</div>`;
+  // A hidden kind has no tab: it is reached from its parent's page (a library behind an
+  // Add button), and the parent's tab stays lit while it is open.
+  h+=`<div class="npc-tabs">${npcKinds().filter(t=>!t.hidden).map(t=>`<div class="npc-tab ${(_tab===t.id||_kindDef.parent===t.id)?'active':''}" onclick="_npcTab='${esc(t.id)}';renderNPCs()">${esc(t.label)}</div>`).join('')}</div>`;
+  if(_kindDef.hidden&&_kindDef.parent){
+    const _par=npcKinds().filter(function(t){return t.id===_kindDef.parent;})[0];
+    if(_par)h+=`<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><button class="btn btn-secondary btn-xs" onclick="_npcTab='${esc(_par.id)}';renderNPCs()">← Back to the ${esc(String(_par.label).toLowerCase())}</button><div class="label" style="margin:0">${esc(_kindDef.label)}</div></div>`;
+  }
   if(_tab==='team'){let teamH='';renderTeamInner({set innerHTML(v){teamH=v;}});h+=teamH+'</div>';el.innerHTML=h;return;}
   if(_selfDrawn){h+=_kindDef.render()+'</div>';el.innerHTML=h;return;}
   const _kindHint=_kindDef.hint||'';
   if(_kindHint)h+=`<div style="font-size:11px;color:var(--muted);margin:-6px 0 8px">${esc(_kindHint)}</div>`;
-  const _list=S.npcs.filter(n=>npcKindOf(n)===_tab && !(n.fromHero&&S.char&&n.heroId===S.char.heroId));
+  const _mine=n=>!(n.fromHero&&S.char&&n.heroId===S.char.heroId);
+  if(Array.isArray(_kindDef.group)){
+    // One page of everybody in play, under a heading per kind. `add` is the way to what
+    // is not in play yet, and is not behind the Edit lock: adding from a library was
+    // never an edit of anything on this page.
+    const _all=S.npcs.filter(n=>_kindDef.group.indexOf(npcKindOf(n))>=0&&_mine(n));
+    if(_kindDef.add)h+=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px"><button class="btn btn-gold" onclick="_npcTab='${esc(_kindDef.add.to)}';renderNPCs()">${esc(_kindDef.add.label)}</button><span style="font-size:11px;color:var(--muted)">${_all.length} in play</span></div>`;
+    if(!_all.length)h+=`<div class="tac text-muted" style="padding:26px 10px;font-size:12.5px">${esc(_kindDef.empty||'Nobody is in play yet.')}</div>`;
+    _kindDef.group.forEach(function(g){
+      const rows=_all.filter(n=>npcKindOf(n)===g);
+      if(!rows.length)return;
+      const gk=npcKinds().filter(function(t){return t.id===g;})[0]||{};
+      h+=`<div class="label npc-group-h" style="margin:14px 0 6px">${esc(gk.label||g)} <span style="color:var(--muted);font-weight:400">${rows.length}</span></div><div class="npc-grid">`;
+      rows.forEach(npc=>{h+=npcCardHTML(npc,S.npcs.indexOf(npc));});
+      h+=`</div>`;
+    });
+  } else {
+  const _list=S.npcs.filter(n=>npcKindOf(n)===_tab && _mine(n));
   h+=`<div class="npc-grid">`;
   _list.forEach(npc=>{h+=npcCardHTML(npc,S.npcs.indexOf(npc));});
   if(!_list.length)h+=`<div class="tac text-muted" style="grid-column:1/-1;padding:20px 10px;font-size:12px">No ${esc((npcKinds().find(t=>t.id===_tab)||{}).label||'entries')} yet.</div>`;
   h+=`</div>`;
+  }
   h+=`<div class="edit-only" style="display:flex;gap:6px;margin-top:8px"><button class="btn btn-primary" style="flex:1" onclick="openAddNPC()">+ Quick Add</button>`;
   h+=`<button class="btn btn-gold" style="flex:1" onclick="openFullNPCBuilder(null)">+ Full Builder</button>`;
   h+=`</div><div class="edit-only" style="font-size:10px;color:var(--muted);margin-top:4px;text-align:center">${esc(npcAddHint())}</div></div>`;
@@ -380,7 +410,7 @@ function renderSysNPCEditor() {
   }
   // Which kind of thing this is. Without it a Boss built here was filed under
   // whichever tab happened to be open, and there was no way to say otherwise.
-  const kinds = npcKinds().filter(function (k) { return k.id !== 'team' && !k.render; });
+  const kinds = npcKinds().filter(function (k) { return k.id !== 'team' && npcHolds(k); });
   if (kinds.length > 1) {
     h += `<div class="form-group"><label>Type</label>` +
       `<select onchange="sysNpcSet('type',this.value)">` +
@@ -504,7 +534,7 @@ function renderFullNPCEditor(){
 
   // Identity
   h+=`<div class="card"><div class="label mb-1">Identity</div><div class="form-group"><label>Name</label><input class="editable-input" value="${esc(d.name)}" oninput="S._npcDraft.name=this.value;save()" placeholder="e.g. The Joker"></div><div class="form-group"><label>Description</label><textarea class="editable-textarea" oninput="S._npcDraft.desc=this.value;save()" placeholder="Concept, backstory, appearance...">${esc(d.desc)}</textarea></div>`;
-  h+=`<div class="edit-only form-group"><label>Type</label><select onchange="changeNPCDraftType(this.value)" style="font-size:13px">${npcKinds().filter(k=>k.id!=='team'&&!k.render).map(k=>[k.id,k.one||k.label]).map(([k,v])=>`<option value="${k}" ${d.type===k?'selected':''}>${v}</option>`).join('')}</select></div>`;
+  h+=`<div class="edit-only form-group"><label>Type</label><select onchange="changeNPCDraftType(this.value)" style="font-size:13px">${npcKinds().filter(k=>k.id!=='team'&&npcHolds(k)).map(k=>[k.id,k.one||k.label]).map(([k,v])=>`<option value="${k}" ${d.type===k?'selected':''}>${v}</option>`).join('')}</select></div>`;
   if(d.type==='nameless')h+=`<div class="form-group"><label>Obstacle Rating</label><input class="editable-input" value="${esc(d.obstacle||'+2')}" oninput="S._npcDraft.obstacle=this.value;save()" placeholder="+2"></div>`;
   h+=`</div>`;
 

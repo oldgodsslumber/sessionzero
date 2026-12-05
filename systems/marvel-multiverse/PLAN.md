@@ -1181,6 +1181,19 @@ dice: { formula, formulaNote, advLabel, advOptions,      // §7 changes 1 and 2
   form go through `logNoteAdded/Changed/Removed` (core/log.js) to the table. Known gap: a
   gauge mark added to an Issue that is not the last one sorts to the end at the table.
 
+- **The ability bar** (`mmrDiceFormHead`, shell hook `SYS.dice.formHead`): six ability buttons
+  head every roller. Tapping one loads that ability's check against Challenging for the hero's
+  Rank; under it are chips for everything that rolls on it (check, attack, its powers,
+  recovery, initiative). An attack gets no guessed target number. An ability's heading on
+  the sheet opens the roller on it.
+
+Since then (2026-12-05): the **Cast tab** opens on the characters in play, one page grouped
+Heroes / Villains / Others (`group` kinds in core/npcs.js); the books' 445 are behind its
+"+ Add a character" button (`hidden` + `parent` kinds). The **printed sheet** is landscape by
+default (`SYS.sheetPrintLandscape`, a named @page so only sheets turn), still two columns,
+with a switch in the Print tab and the preview. The Loadouts card shows only in Edit mode,
+folded; the switcher row under the name stays.
+
 Not built: damage applied to a target's tracked pools (the card works the number; nobody's
 Health moves), a default defense for Ego and Logic attacks that name none (the player sets
 the target), extra Focus spent for a bigger multiplier, the 5 x Rank cap on Focus spent in

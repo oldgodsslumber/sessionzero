@@ -769,21 +769,32 @@ html[data-theme="dark"] .pg-title,html[data-theme="street"] .pg-title,html[data-
 .mmr-vt-s{font-family:var(--font-label);font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .mmr-vt-s label{font-size:9.5px;text-transform:uppercase;letter-spacing:.08em;flex:0 0 auto}
 .mmr-vt-s .mmr-in.mmr-in-n{width:64px;font-size:14px}
-.mmr-vms{display:flex;gap:10px;flex-wrap:wrap}
+.mmr-vms{display:flex;gap:6px;flex-direction:column}
+/* Narrow, the third box is a short table that uses its whole width: the name of each
+   thing at the left edge and its number at the right. Stacked at the left it filled
+   half the box and left the other half empty. */
+.mmr-vm{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:6px}
+.mmr-vm>.mmr-vt-s{grid-column:1 / -1;justify-content:flex-end}
 .mmr-vm-v{font-family:var(--font-label);font-size:19px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
 .mmr-vm .mmr-vt-s{font-size:10px}
 .mmr-vsp{margin-top:4px;font-size:12px;line-height:1.35}
 /* Narrow, the speeds stack in the third box; wide, they run along one line. */
-.mmr-vsp-i{display:block}
+.mmr-vsp-i{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--border);padding:2px 0}
+.mmr-vsp-i b{font-weight:700;font-variant-numeric:tabular-nums}
+.mmr-vsp>.mmr-vt-k{margin-bottom:2px}
+.mmr-fold>summary{cursor:pointer;font-size:12.5px;color:var(--muted);padding:2px 0}
+.mmr-fold[open]>summary{margin-bottom:8px}
 @container (min-width:760px){
   .mmr-vt{padding:8px 12px 9px}
   .mmr-vt-k{font-size:11px}
   .mmr-vt-v{font-size:38px;margin:2px 0 3px}
   .mmr-vt-s{font-size:13px}
-  .mmr-vms{gap:22px}
+  .mmr-vms{gap:22px;flex-direction:row;flex-wrap:wrap}
+  .mmr-vm{display:block}
   .mmr-vm-v{font-size:26px}
   .mmr-vsp{margin-top:6px;font-size:14px}
-  .mmr-vsp-i{display:inline}
+  .mmr-vsp-i{display:inline;border-top:0;padding:0}
+  .mmr-vsp-i b{font-weight:inherit}
   .mmr-vsp-i+.mmr-vsp-i::before{content:' · '}
 }
 /* Editing on a narrow card: the third box is a form, which needs the row to itself. */
@@ -822,6 +833,26 @@ html[data-theme="dark"] .pg-title,html[data-theme="street"] .pg-title,html[data-
    is unspent the dice are buttons, which is the whole of how an edge is used. */
 .mmr-die{background:none;border:1px solid transparent;border-radius:6px;padding:0 3px;margin-left:4px;
   font-size:13px;line-height:1.3;cursor:pointer;opacity:.75;vertical-align:baseline}
+/* The roller's ability bar: six buttons, then what rolls on the one picked. */
+.mmr-abar{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin-bottom:6px}
+.mmr-abtn{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 0 5px;border:1px solid var(--border);
+  border-radius:var(--radius-btn);background:var(--surface2);color:var(--text);cursor:pointer;font-family:var(--font-label);line-height:1.1}
+.mmr-abtn b{font-size:16px;font-weight:700;color:var(--accent)}
+.mmr-abtn span{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.mmr-abtn:hover{border-color:var(--accent)}
+.mmr-abtn.is-on{border-color:var(--accent);background:var(--accent);color:#fff}
+.mmr-abtn.is-on b{color:#fff}
+.mmr-abar.is-compact .mmr-abtn{padding:4px 0 3px}
+.mmr-abar.is-compact .mmr-abtn b{font-size:14px}
+.mmr-abar.is-compact .mmr-abtn span{font-size:11px}
+.mmr-achips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+.mmr-achip{font-family:inherit;font-size:12px;line-height:1.2;padding:5px 10px;border-radius:50vh;border:1px solid var(--border);
+  background:var(--surface);color:var(--text);cursor:pointer}
+.mmr-achip:hover{border-color:var(--accent)}
+.mmr-achip.is-on{border-color:var(--accent);color:var(--accent);font-weight:700}
+.mmr-achip-hint{font-size:11px;color:var(--muted)}
+button.mmr-ab-go{background:none;border:0;padding:0;margin-left:0;margin-right:0;width:100%;text-align:left;color:inherit;cursor:pointer}
+button.mmr-ab-go:hover,button.mmr-ab-go:hover .mmr-ab-l{color:var(--accent)}
 .mmr-ab-s .mmr-die{font-size:15px;vertical-align:middle;margin-left:6px}
 .mmr-die:hover,.mmr-die:focus-visible{opacity:1;border-color:var(--accent);background:var(--surface)}
 .mmr-karma{display:inline-flex;align-items:center;gap:6px}

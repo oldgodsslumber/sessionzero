@@ -531,7 +531,11 @@ function mmrAbilityBandHTML(p, ed) {
   MMR_ABILITY_ORDER.forEach(([k, n]) => {
     const a = (p.abilities || {})[k] || {}, d = (p.damage || {})[k];
     const row = (lbl, v) => `<div class="mmr-ab-r"><span class="mmr-ab-k">${lbl}</span><span class="mmr-ab-n">${v}</span></div>`;
-    h += `<div class="mmr-ab"><div class="mmr-ab-h"><span class="mmr-ab-l">${esc(n[0])}</span>${esc(n)}</div>`;
+    // Reading your own sheet, the heading is the way into the roller for that ability.
+    const go = !ed ? mmrRollRef('check', k) : '';
+    h += (go && _mmrDieRefs && _mmrDieRefs[go])
+      ? `<div class="mmr-ab"><button type="button" class="mmr-ab-h mmr-ab-go" data-r="${esc(go)}" onclick="sysOpenRoller(this.dataset.r,this)" title="Roll ${esc(n)}"><span class="mmr-ab-l">${esc(n[0])}</span>${esc(n)}</button>`
+      : `<div class="mmr-ab"><div class="mmr-ab-h"><span class="mmr-ab-l">${esc(n[0])}</span>${esc(n)}</div>`;
     if (ed) {
       h += `<div class="mmr-ab-s">${mmrBandNum(a.score, 'mmrOwnAbilitySet', k, 'score', 'mmr-in-big')}</div>`
         + row('Defense', mmrBandNum(a.def, 'mmrOwnAbilitySet', k, 'def'))
@@ -606,7 +610,7 @@ function mmrVitalsBandHTML(p, ed, ch) {
         p.initEdge ? '<div class="mmr-vt-s">with an edge</div>' : '') + '</div>';
     // One span per speed, so a phone can stack them in the narrow third box and a wide
     // card can run them along one line.
-    const sp = Object.keys(p.speeds || {}).map(k => `<span class="mmr-vsp-i">${esc(k[0].toUpperCase() + k.slice(1) + ' ' + p.speeds[k])}</span>`);
+    const sp = Object.keys(p.speeds || {}).map(k => `<span class="mmr-vsp-i"><span>${esc(k[0].toUpperCase() + k.slice(1))}</span> <b>${esc(String(p.speeds[k]))}</b></span>`);
     if (sp.length) h += `<div class="mmr-vsp"><div class="mmr-vt-k">Speed</div>${sp.join('')}</div>`;
   }
   return h + '</div></div>';
@@ -712,6 +716,7 @@ function mmrLoadoutBarHTML(ch) {
 }
 
 // What each one changes, which is the screen the overlay exists for.
+let _mmrLosOpen = false;
 function mmrLoadoutsCardHTML(ch) {
   const list = mmrLoadouts(ch);
   if (!list.length) return '';
@@ -873,7 +878,14 @@ function mmrStatBlockBody(p, opts) {
   if (later) h += card('mmr-wide', 'From later books', '<div class="mmr-defs">' + later + '</div>');
   const printings = typeof mmrPrintingsHTML === 'function' ? mmrPrintingsHTML(p.id || (ch && ch.profile)) : '';
   if (printings) h += card('mmr-wide', 'Also printed as', printings);
-  if (ch) h += card('mmr-wide mmr-los', 'Loadouts', mmrLoadoutsCardHTML(ch));
+  // The list of what each loadout changes ran to a screen per armor and sat open in the
+  // middle of the sheet. Reading, it is gone: the switcher under the name and the suit
+  // cards say what is on. Editing, it is there to rename, copy or delete one, folded shut.
+  if (ch && ed && mmrLoadouts(ch).length) {
+    h += card('mmr-wide mmr-los', 'Loadouts', `<details class="mmr-fold"${_mmrLosOpen ? ' open' : ''} ontoggle="_mmrLosOpen=this.open">`
+      + `<summary>Rename, duplicate or delete a loadout, and see what each one changes (${mmrLoadouts(ch).length})</summary>`
+      + mmrLoadoutsCardHTML(ch) + '</details>');
+  }
   const story = (field, t) => ed
     ? `<textarea class="mmr-in" rows="6" oninput="mmrOwnSet('${field}',this.value)">${esc(t || '')}</textarea>`
     : `<div class="mmr-prose">${esc(t)}</div>`;
@@ -1042,7 +1054,8 @@ function mmrSheetPrintBody(ch) {
   // width, score biggest, then Health and Focus as boxes with room to write what they
   // are now. Black frames and no fills, so the ink saver has nothing to take away.
   const dash = v => (v === undefined || v === null || v === '' ? '–' : v);
-  h += '<div class="pr-band">' + MMR_ABILITY_ORDER.map(([k, n]) => {
+  // .pr-top is one row on a landscape page and two on a portrait one (core/print.js).
+  h += '<div class="pr-top"><div class="pr-band">' + MMR_ABILITY_ORDER.map(([k, n]) => {
     const a = (p.abilities || {})[k] || {}, d = (p.damage || {})[k];
     const r = (lbl, v) => `<div class="pr-ab-r"><span class="pr-ab-k">${lbl}</span><span class="pr-ab-n">${E(String(v))}</span></div>`;
     return `<div class="pr-ab"><div class="pr-ab-h"><span class="pr-ab-l">${E(n[0])}</span>${E(n)}</div>`
@@ -1061,7 +1074,7 @@ function mmrSheetPrintBody(ch) {
     + `<div><div class="pr-vt-k">Initiative</div><div class="pr-vm-v">${E(mmrSigned(p.init))}</div>`
     + (p.initEdge ? '<div class="pr-vt-s">with an edge</div>' : '') + '</div></div>'
     + (mmrSpeedText(p) ? `<div class="pr-vsp"><span class="pr-vt-k">Speed</span> ${E(mmrSpeedText(p).replace(/, /g, ' · '))}</div>` : '')
-    + '</div></div>';
+    + '</div></div></div>';
   const bg = [['Real name', p.realName], ['Origin', p.origin], ['Occupation', p.occupation],
     ['Size', p.size], ['Teams', p.teams], ['Base', p.base]].filter(r => r[1]);
   if (bg.length) h += '<div class="pr-bg">' + bg.map(r => `<div><span class="pr-id-l">${E(r[0])}</span>${E(String(r[1]))}</div>`).join('') + '</div>';
@@ -1123,5 +1136,9 @@ function mmrSheetPrintBody(ch) {
   if (later.length) h += head('From later books') + later.map(x => entry(x.title, '', (MMR_BOOKS[x.book] || MMR_BOOKS.core).short + ' p. ' + x.page, x.text)).join('');
   if (p.history) h += head('History') + `<div class="pr-blk"><div class="pr-sub">${E(p.history)}</div></div>`;
   if (p.personality) h += head('Personality') + `<div class="pr-blk"><div class="pr-sub">${E(p.personality)}</div></div>`;
+  // A heading belongs with what it heads. Columns do not honour break-after:avoid, so a
+  // heading (or two: "Powers", then the set) moves inside the unbreakable block of its
+  // first entry, and can no longer end a column with its entry at the top of the next.
+  h = h.replace(/((?:<div class="pr-blk-t">[^<]*<\/div>)+)<div class="pr-blk">/g, '<div class="pr-blk">$1');
   return h + '</div>';
 }

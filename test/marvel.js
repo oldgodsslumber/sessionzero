@@ -79,10 +79,15 @@ function check(name, fn) {
     };
   };
   const freshTable = storageNow();
-  check('a table with nobody in play opens on the official characters', () => {
-    const active = dom.window.document.querySelector('.page.active');
-    const cards = dom.window.document.querySelectorAll('#mmr-official-list .npc-card').length;
-    return (active.id === 'page-npcs' && cards === TOTAL) || active.id + ', ' + cards + ' cards';
+  check('a table with nobody in play opens on its empty cast, with the way to add somebody', () => {
+    const d = dom.window.document, active = d.querySelector('.page.active');
+    const tabs = [...d.querySelectorAll('#npcs-content .npc-tab')].map(t => t.textContent);
+    const add = [...d.querySelectorAll('#npcs-content button')].filter(b => /Add a character/.test(b.textContent))[0];
+    const lit = d.querySelector('#npcs-content .npc-tab.active');
+    // Everybody the books print is behind the button, not on the page.
+    return (active.id === 'page-npcs' && tabs.join() === 'Cast,Items,Vehicles' && lit && lit.textContent === 'Cast' && !!add
+      && !d.getElementById('mmr-official-list') && /Nobody is in play yet/.test(d.getElementById('npcs-content').textContent))
+      || active.id + ' / ' + tabs.join() + ' / add ' + !!add;
   });
   check('the blank sheet points at the characters rather than dead-ending', () => {
     ev("showTab('hero')");
@@ -383,9 +388,14 @@ function check(name, fn) {
   const press = el => el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   const tab = t => [...doc.querySelectorAll('.npc-tab')].filter(x => x.textContent === t)[0];
   const list = () => doc.getElementById('mmr-official-list');
+  // The books' characters are behind the Cast page's Add button.
+  const addBtn = () => [...doc.querySelectorAll('#npcs-content button')].filter(b => /Add a character/.test(b.textContent))[0];
+  const openLibrary = () => { if (!list()) { press(tab('Cast')); press(addBtn()); } };
+  openLibrary();
 
-  check('the panel opens on the official characters, all listed', () =>
-    (tab('Official') && tab('Official').classList.contains('active')
+  check('the Add button opens every official character, with a way back, and the Cast tab stays lit', () =>
+    (!tab('Official') && tab('Cast').classList.contains('active')
+      && [...doc.querySelectorAll('#npcs-content button')].some(b => /Back to the cast/.test(b.textContent))
       && list() && list().querySelectorAll('.npc-card').length === TOTAL) || 'list not drawn');
 
   check('searching filters the list and leaves the search box alone', () => {
@@ -442,10 +452,12 @@ function check(name, fn) {
   });
   check('the copy carries the story, so a Narrator can edit their own', () =>
     (/wisecracking/.test(row.personality) && row.history.length > 60) || 'no story on the row');
-  check('it is filed under Heroes, and shows there', () => {
-    press(tab('Heroes'));
+  check('it is filed under Heroes, and shows on the Cast page under that heading', () => {
+    press([...doc.querySelectorAll('#npcs-content button')].filter(b => /Back to the cast/.test(b.textContent))[0]);
     const t = doc.getElementById('npcs-content').textContent;
-    return (/Spider-Man \(Peter Parker\)/.test(t) && /Rank 4/.test(t) && /Health 90/.test(t)) || t.slice(0, 200);
+    const heads = [...doc.querySelectorAll('#npcs-content .npc-group-h')].map(x => x.textContent.replace(/\s+/g, ' ').trim());
+    return (!list() && heads.join() === 'Heroes 1' && /1 in play/.test(t)
+      && /Spider-Man \(Peter Parker\)/.test(t) && /Rank 4/.test(t) && /Health 90/.test(t)) || heads.join() + ' / ' + t.slice(0, 200);
   });
   check('editing the copy leaves the book alone', () => {
     ev('S.npcs.filter(n=>!n.fromHero)[0].health=1;save();');
@@ -454,9 +466,9 @@ function check(name, fn) {
   check('a new entry made while on another tab is never filed under Official', () =>
     ev('npcFirstKind()') === 'hero' || ev('npcFirstKind()'));
 
-  press(tab('Official'));
+  openLibrary();
   const playFromOfficial = name => {
-    press(tab('Official'));
+    openLibrary();
     const input = doc.querySelector('#npcs-content input');
     input.value = name;
     input.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
@@ -506,6 +518,17 @@ function check(name, fn) {
     // This threw "SERIES_TONES is not defined" and the preview came out empty.
     const body = ev('(function(){try{return prBuildBody();}catch(e){return "THREW: "+e.message;}})()');
     return (typeof body === 'string' && !/^THREW/.test(body) && body.length > 500) || String(body).slice(0, 120);
+  });
+  check('[print] a hero sheet prints landscape by default, only the sheet turns, and the choice can be switched off', () => {
+    const r = ev("(function(){prLoadPrefs();delete _prOpts.land;var d=prSheetLand();var body=prBuildBody();"
+      + "var sheets=(body.match(/class=\"pg pr-sheet\"/g)||[]).length,pages=(body.match(/class=\"pg[ \"]/g)||[]).length;"
+      + "var css=dcSheetCSS();_prOpts.land=false;var off=prSheetLand();delete _prOpts.land;"
+      + "return [d,sheets>0,pages>sheets||pages===sheets,/@page wide\\{size:letter landscape/.test(css),/body\\.land \\.pg\\.pr-sheet\\{page:wide\\}/.test(css),off,/class=\"pr-top\"/.test(body)];})()");
+    return r.join() === 'true,true,true,true,true,false,true' || JSON.stringify(r);
+  });
+  check('[print] a heading is inside the block of its first entry, so it cannot end a column alone', () => {
+    const body = ev('prBuildBody()');
+    return !/<\/div><div class="pr-blk-t">[^<]*<\/div><div class="pr-blk">/.test(body) || 'a heading sits between blocks';
   });
   check('[print] the document is signed with this game, not another', () => {
     const name = ev('prGameName()');
@@ -1165,7 +1188,7 @@ function check(name, fn) {
   // ─── the surfaces that must not have moved ─────────────────────────────────
   check('[own] the Official tab still shows the book after a save has edited its copy', () => {
     ev("mmrClearReport();showTab('npcs');renderNPCs();");
-    press(tab('Official'));
+    openLibrary();
     // Opened outright rather than by pressing: the card may already be open from Play
     // as Hero, and a press would close it.
     ev("_mmrOfficialQuery='Sunspot';_mmrOfficialKind='';_mmrOfficialOpen={'sunspot':true};mmrRepaintOfficial()");
@@ -1389,8 +1412,8 @@ function check(name, fn) {
     const i = ev("S.npcs.map(function(n){return n.starship}).lastIndexOf('Milano')");
     ev("openFullNPCBuilder(" + i + ");sysNpcSet('health',350);saveSysNPC()");
     const row = JSON.parse(ev("JSON.stringify(S.npcs[" + i + "])"));
-    const tab = ev("_npcTab");
-    return (row.starship === 'Milano' && row.health === 350 && !('focus' in row) && !('karma' in row) && !('_defaulted' in row) && tab === 'other')
+    const tab = ev("npcTab()");
+    return (row.starship === 'Milano' && row.health === 350 && !('focus' in row) && !('karma' in row) && !('_defaulted' in row) && row.type === 'other' && tab === 'cast')
       || JSON.stringify({ row, tab });
   });
   check('[shelf] the Helicarrier keeps both halves of its DR, and a starship\'s rank is the team\'s', () => {
@@ -1938,6 +1961,30 @@ function check(name, fn) {
       + "var o=[].slice.call(sel.options).filter(function(x){return x.dataset.n==='Row A'})[0];sel.value=o.value;mmrDiceTnPick('sp');"
       + "S.npcs.splice(n0,1);var f=mmrDiceReadForm('sp');popClose();S.npcs.length=n0;return [d,m,f.tn,f.vsName];})()");
     return r.join() === '13,9,12,Row A' || JSON.stringify(r);
+  });
+  check('[bar] tapping an ability loads its check against Challenging for your Rank, and lists what rolls on it', () => {
+    const r = dv("(function(){mmrPlayProfile('spider-man-miles-morales');showTab('dice');var rank=mmrEffective(S.char).rank;"
+      + "var b=[].slice.call(document.querySelectorAll('#sd-abar .mmr-abtn'));var m=b.filter(function(x){return x.dataset.a==='melee'})[0];m.click();"
+      + "var chips=[].slice.call(document.querySelectorAll('#sd-achips .mmr-achip')).map(function(c){return c.textContent});"
+      + "var on=[].slice.call(document.querySelectorAll('#sd-achips .mmr-achip.is-on')).map(function(c){return c.dataset.r});"
+      + "return [b.length,document.getElementById('sd-skill').value===mmrRollRef('check','melee'),Number(document.getElementById('sd-tn').value)===10+rank,"
+      + "document.getElementById('sd-tnpick').value==='rank:'+rank,m.classList.contains('is-on'),document.contains(m),on.join()===mmrRollRef('check','melee'),chips.join('|')];})()");
+    return (r.slice(0, 7).join() === '6,true,true,true,true,true,true' && /^Check [+-]?\d+\|Attack [+-]?\d+ · ×\d+\|.*Spider-Strike/.test(r[7])) || JSON.stringify(r);
+  });
+  check('[bar] a chip loads that roll: the attack brings its weapon row and no guessed target number', () => {
+    const r = dv("(function(){showTab('dice');var c=[].slice.call(document.querySelectorAll('#sd-achips .mmr-achip')).filter(function(x){return x.dataset.r===mmrRollRef('attack','melee')})[0];c.click();"
+      + "var out=[document.getElementById('sd-skill').value===mmrRollRef('attack','melee'),document.getElementById('sd-tn').value,document.getElementById('sd-wpnrow').style.display!=='none',"
+      + "c.classList.contains('is-on'),document.contains(c)];"
+      + "[].slice.call(document.querySelectorAll('#sd-abar .mmr-abtn')).filter(function(x){return x.dataset.a==='vigilance'})[0].click();"
+      + "out.push([].slice.call(document.querySelectorAll('#sd-achips .mmr-achip')).map(function(c){return c.textContent}).join('|'));return out;})()");
+    return (r.slice(0, 5).join() === 'true,,true,true,true' && /Check .*Initiative .*Recover Focus/.test(r[5])) || JSON.stringify(r);
+  });
+  check('[bar] an ability\'s heading on the sheet opens the roller on it, and picking from the list moves the bar', () => {
+    const r = dv("(function(){showTab('hero');var h=[].slice.call(document.querySelectorAll('#hero-sheet .mmr-ab-go'));var e=h.filter(function(x){return x.dataset.r===mmrRollRef('check','ego')})[0];e.click();"
+      + "var rank=mmrEffective(S.char).rank;var on=function(){return [].slice.call(document.querySelectorAll('#sp-abar .mmr-abtn.is-on')).map(function(x){return x.dataset.a}).join()};"
+      + "var a=on(),tn=Number(document.getElementById('sp-tn').value);var s=document.getElementById('sp-skill');s.value=mmrRollRef('check','logic');rollerPick('sp');var b=on();"
+      + "sysToggleEdit();var ed=document.querySelectorAll('#hero-sheet .mmr-ab-go').length;sysToggleEdit();popClose();return [h.length,a,tn===10+rank,b,ed];})()");
+    return r.join() === '6,ego,true,logic,0' || JSON.stringify(r);
   });
   check('[d616] the Dice tab no longer says the roller is still to come', () => {
     dv("showTab('dice')");

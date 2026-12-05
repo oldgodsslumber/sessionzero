@@ -205,7 +205,11 @@ function rollerFormHTML(id,compact){
           (e.statId&&e.kind!=='stat'?' · '+esc(e.statId):'')))+'</option>';
   });
   if(group)opts+='</optgroup>';
-  let h='<div'+row+'>'+
+  // A pack's own way in, above the list: Marvel's six abilities as buttons, so the usual
+  // roll is two taps and the list is for the rest.
+  let h='';
+  if(typeof d.formHead==='function'){try{h+=d.formHead(id,!!compact)||'';}catch(e){}}
+  h+='<div'+row+'>'+
     '<div class="form-group" style="flex:1;min-width:0;margin:0"><label>Roll what</label>'+
     '<select id="'+id+'-skill"'+sz+' onchange="rollerPick(&#39;'+id+'&#39;)">'+opts+'</select></div>'+
     '<div class="form-group" style="'+(compact?'width:54px;':'')+'margin:0"><label>Mod</label>'+

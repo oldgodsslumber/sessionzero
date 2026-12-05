@@ -531,6 +531,78 @@ function mmrDiceFormExtra(id, compact) {
     + `<div id="${id}-wpnrow" style="margin-bottom:${compact ? 6 : 12}px;${wopts ? '' : 'display:none'}">`
     + `<div class="form-group" style="margin:0"><label>Weapon</label><select id="${id}-wpn"${sz} title="A weapon's bonus does not add to the sheet's: the larger one counts.">${wopts}</select></div></div>`;
 }
+// ─── the ability bar ─────────────────────────────────────────────────────────
+// Everything a hero rolls hangs off one of six abilities: its check, its attack and the
+// damage that goes with it, the powers that use it. So the roller starts there. Tap an
+// ability and its check is loaded, against the target number for a Challenging task at
+// the hero's own Rank (10 + Rank, p. 13); what else rolls on that ability sits under it,
+// one tap each.
+function mmrDiceAbilOf(e) {
+  if (!e) return '';
+  // Initiative is rolled on Vigilance.
+  return e.kind === 'init' ? 'vigilance' : (e.abil || '');
+}
+function mmrDiceRank() {
+  const eff = (typeof mmrEffective === 'function' && typeof S !== 'undefined' && S) ? mmrEffective(S.char) : null;
+  return (eff && !eff.rankX) ? (Number(eff.rank) || 0) : 0;
+}
+function mmrDiceChipLabel(e) {
+  if (e.kind === 'check') return 'Check ' + mmrMod(e.value);
+  if (e.kind === 'attack') return 'Attack ' + mmrMod(e.value) + (e.dmg ? ' · ×' + e.dmg.mult : '');
+  if (e.kind === 'init') return 'Initiative ' + mmrMod(e.value);
+  return e.name;
+}
+function mmrDiceChipsHTML(id, abil, cur) {
+  if (!abil) return '<span class="mmr-achip-hint">Pick an ability, then what to do with it.</span>';
+  const order = { check: 0, attack: 1, init: 2, recover: 3, power: 4 };
+  const list = (typeof rollEntries === 'function' ? rollEntries() : []).filter(e => mmrDiceAbilOf(e) === abil)
+    .sort((a, b) => (order[a.kind] === undefined ? 9 : order[a.kind]) - (order[b.kind] === undefined ? 9 : order[b.kind]));
+  return list.map(e => `<button type="button" class="mmr-achip${e.ref === cur ? ' is-on' : ''}" data-r="${esc(e.ref)}"`
+    + ` onclick="mmrDiceChip('${id}',this.dataset.r)" title="${esc((e.rollName || e.name) + (e.note ? ' · ' + e.note : ''))}">${esc(mmrDiceChipLabel(e))}</button>`).join('');
+}
+function mmrDiceFormHead(id, compact) {
+  const list = (typeof rollEntries === 'function') ? rollEntries() : [];
+  const e = (typeof rollFind === 'function') ? rollFind(_rollLoaded) : null;
+  const sel = mmrDiceAbilOf(e);
+  const eff = (typeof mmrEffective === 'function' && typeof S !== 'undefined' && S) ? mmrEffective(S.char) : null;
+  let bar = '';
+  MMR_ABILITY_ORDER.forEach(([k, n]) => {
+    const c = list.filter(x => x.kind === 'check' && x.abil === k)[0];
+    if (!c) return;
+    const a = eff && eff.abilities && eff.abilities[k];
+    const score = (a && a.score !== undefined && a.score !== null && a.score !== '') ? Number(a.score) || 0 : c.value;
+    bar += `<button type="button" class="mmr-abtn${k === sel ? ' is-on' : ''}" data-a="${k}" onclick="mmrDiceAbility('${id}',this.dataset.a)"`
+      + ` title="Roll ${esc(n)}"><b>${esc(n[0])}</b><span>${esc(mmrMod(score))}</span></button>`;
+  });
+  if (!bar) return '';
+  return `<div class="mmr-abar${compact ? ' is-compact' : ''}" id="${id}-abar">${bar}</div>`
+    + `<div class="mmr-achips" id="${id}-achips" data-a="${esc(sel)}">${mmrDiceChipsHTML(id, sel, e ? e.ref : '')}</div>`;
+}
+// The bar follows what is loaded, however it was loaded. Classes move rather than the
+// markup: the button just pressed stays the button, and keeps the focus it was given.
+function mmrDiceBarSync(id, e) {
+  const bar = document.getElementById(id + '-abar'), chips = document.getElementById(id + '-achips');
+  if (!bar || !chips) return;
+  const abil = mmrDiceAbilOf(e), ref = e ? e.ref : '';
+  [].slice.call(bar.querySelectorAll('.mmr-abtn')).forEach(b => b.classList.toggle('is-on', b.dataset.a === abil));
+  if (chips.getAttribute('data-a') !== abil) {
+    chips.setAttribute('data-a', abil);
+    chips.innerHTML = mmrDiceChipsHTML(id, abil, ref);
+  } else {
+    [].slice.call(chips.querySelectorAll('.mmr-achip')).forEach(b => b.classList.toggle('is-on', b.dataset.r === ref));
+  }
+}
+function mmrDiceLoad(id, ref) {
+  const sel = document.getElementById(id + '-skill');
+  if (!sel || typeof rollerPick !== 'function') return;
+  sel.value = ref;
+  // Not on the list (a hand-built character has only its checks): leave what was there.
+  if (sel.value !== ref) return;
+  rollerPick(id);
+}
+function mmrDiceAbility(id, abil) { mmrDiceLoad(id, mmrRollRef('check', abil)); }
+function mmrDiceChip(id, ref) { mmrDiceLoad(id, ref); }
+
 // Choosing where the target number comes from writes the number, so it can still be
 // corrected by hand. Challenging is 10 + Rank, moved by the adjective (p. 13); a
 // character's defense is their own number and no adjective touches it.
@@ -578,6 +650,15 @@ function mmrDiceOnPick(id, e) {
   if (g('tnpick')) g('tnpick').innerHTML = mmrDiceTnOptions(e);
   if (g('adv')) g('adv').value = String((e && e.adv) || 0);
   if (g('tn')) { g('tn').value = (e && e.tn) ? e.tn : ''; g('tn').disabled = !!(e && (e.tn || e.kind === 'init')); }
+  // A check with no number of its own starts at Challenging for the hero's Rank. An attack
+  // does not: its number is somebody's defense, and a guess there reads as a verdict.
+  const rank = mmrDiceRank();
+  if (e && e.kind === 'check' && !e.tn && rank > 0 && g('tn')) {
+    g('tn').value = 10 + rank;
+    if (g('adj')) g('adj').value = '0';
+    if (g('tnpick')) { g('tnpick').value = 'rank:' + rank; if (g('tnpick').value !== 'rank:' + rank) g('tnpick').value = ''; }
+  }
+  mmrDiceBarSync(id, e);
   if (g('dr')) g('dr').value = '';
   if (g('wpn')) {
     const w = mmrDiceWeaponOptions(e);
