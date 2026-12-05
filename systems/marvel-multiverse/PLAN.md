@@ -1155,6 +1155,34 @@ dice: { formula, formulaNote, advLabel, advOptions,      // §7 changes 1 and 2
   `sysRollUpdate`, which the feed wraps too. "Log this roll" writes one Log entry; in a
   solo Issue an ultimate Fantastic success offers a Momentum mark (Solo Rules p. 17).
 
-Not built: weapons' multiplier bonuses (the sheet's printed multiplier is used as it
-stands), damage applied to tracked Health and Focus (the sheet does not track them yet),
-multi-target and split-damage attacks, and the M5 fight screen.
+- **Weapons** (`mmrWeaponsFor`): a close or ranged attack, and a power that is one and
+  deals damage, offers the hero's own iconic items and Iconic Weapon powers, then the
+  books' common weapons. The bonus never stacks: the multiplier is the larger of the
+  printed one and Rank + bonus, and a weapon with its own multiplier replaces it. A hero's
+  own weapon is preselected only when it beats the printed number. Weapons that deal no
+  damage (stun, smoke, tear gas) are not offered. Adamantium's ignored reduction is applied.
+- **Health and Focus** are tracked in `pools.js`, beside Karma in `ch.blocks.pools`: absent
+  is full, the maximum is a ceiling, and there is no floor (unconscious, killed,
+  demoralized and shattered show in the book's words). The tracker is on the sheet's vitals
+  band in reading mode, with a typed amount; numbers repaint in place so a roll result or a
+  half-typed amount is never redrawn. A recovery roll can be added to its pool from the
+  card, and a power's Focus cost paid from it, each once; Focus is never spent below 1.
+- **A power's damage is read off its text** (`mmrPowerDamage`): half, regular, double or
+  triple on a success and on a Fantastic one, Fantastic-only damage, which pool is hurt,
+  whose damage reduction applies and whether it is ignored. A check that hurts nobody adds
+  the non-combat number even against a defense. `MMR_NO_ROLL` lists powers whose printed
+  check is somebody else's to make.
+
+- **A roll outlives the surface it was made on.** Closing the popover hands its result to
+  the sheet's sticky answer, a repaint of the sheet keeps that answer, and every instance
+  showing an older roll is redrawn as the live one (its buttons act on the live roll). A
+  form drawn with something loaded gets what picking it sets (`rollerSync`). A logged roll
+  that is rerolled rewrites its entry. In a shared game, entries written outside the entry
+  form go through `logNoteAdded/Changed/Removed` (core/log.js) to the table. Known gap: a
+  gauge mark added to an Issue that is not the last one sorts to the end at the table.
+
+Not built: damage applied to a target's tracked pools (the card works the number; nobody's
+Health moves), a default defense for Ego and Logic attacks that name none (the player sets
+the target), extra Focus spent for a bigger multiplier, the 5 x Rank cap on Focus spent in
+one go, weapons with rules of their own (Venom Sword, Gambit's cards), multi-target and
+split-damage attacks, and the M5 fight screen.

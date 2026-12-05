@@ -1753,6 +1753,192 @@ function check(name, fn) {
       + "return [offered,g.m,g.p,not];})()");
     return (r[0] === true && r[1] === 1 && r[2] === 0 && r[3] === false) || JSON.stringify(r);
   });
+  // ── weapons, and what is left of Health and Focus ──────────────────────────
+  dv("mmrPlayProfile('spider-man-miles-morales');showTab('hero');");
+  check('[weapons] a weapon\'s bonus does not stack with the sheet\'s: the larger counts (p. 34)', () => {
+    // Miles is Rank 3 and prints Melee ×4 (Mighty 1). A club's +1 changes nothing; a sword's +2 makes ×5.
+    const r = dv("(function(){var e=rollFind(mmrRollRef('attack','melee')),f=function(n){var w=mmrWeaponFind('melee',n);return w?mmrWeaponMult(w,e.dmg.mult):null};"
+      + "var g=mmrWeaponFind('agility','Frag Grenade');return [e.dmg.mult,f('Club'),f('Sword'),g&&g.bonus.own,g&&mmrWeaponMult(g,9),mmrWeaponFind('melee','Pistol'),mmrWeaponFind('agility','Sword'),"
+      + "mmrWeaponsFor(mmrEffective(S.char),'agility').some(function(w){return /Missile|CIWS|Turret/.test(w.name)})];})()");
+    return (r[0] === 4 && r[1] === 4 && r[2] === 5 && r[3] === true && r[4] === 2 && r[5] === null && r[6] === null && r[7] === false) || JSON.stringify(r);
+  });
+  check('[weapons] an attack rolled with a weapon uses its multiplier and says so', () => {
+    const e = dv("rollFind(mmrRollRef('attack','melee'))");
+    const d = roll([4, 6, 2], { entry: e, tn: 10, weapon: 'Sword', dr: 1 });
+    const text = dv("mmrRollDamageText(" + JSON.stringify(d) + ")");
+    const none = roll([4, 6, 2], { entry: e, tn: 10, weapon: 'No Such Thing' });
+    return (d.dmg.mult === 5 && d.dmg.printed === 4 && d.dmg.amount === 6 * 4 + 3 && /with Sword \(\+2\)/.test(text) && none.dmg.mult === 4 && !none.dmg.weapon)
+      || JSON.stringify({ d: d.dmg, text, none: none.dmg });
+  });
+  check('[weapons] the roller offers a weapon on an attack and on nothing else', () => {
+    dv("showTab('dice')");
+    const g = f => ddoc.getElementById('sd-' + f);
+    g('skill').value = 'attack:mmr:agility'; dv("rollerPick('sd')");
+    const shown = g('wpnrow').style.display !== 'none', opts = [...g('wpn').options].map(o => o.value);
+    g('wpn').value = 'Pistol';
+    const read = dv("mmrDiceReadForm('sd')");
+    g('skill').value = 'check:mmr:agility'; dv("rollerPick('sd')");
+    const hidden = g('wpnrow').style.display === 'none', gone = dv("mmrDiceReadForm('sd').weapon===undefined");
+    return (shown && opts.indexOf('Pistol') > 0 && opts.indexOf('Sword') < 0 && read.weapon === 'Pistol' && hidden && gone)
+      || JSON.stringify({ shown, opts: opts.slice(0, 6), read, hidden, gone });
+  });
+  check('[weapons] a hero\'s own iconic weapon is listed first, and preselected only when it beats the printed multiplier', () => {
+    const r = dv("(function(){var out=[];MMR_PROFILES.forEach(function(p){if(out.length>=40||p.rankX)return;"
+      + "['melee','agility'].forEach(function(a){var ws=mmrWeaponsFor(p,a).filter(function(w){return w.group==='Yours'});"
+      + "if(ws.length)out.push([p.id,a,ws[0].name,ws[0].text]);});});return out;})()");
+    if (r.length < 10) return 'only ' + r.length + ' profiles carry a weapon of their own: ' + JSON.stringify(r);
+    const own = dv("(function(){mmrPlayProfile(" + JSON.stringify(r[0][0]) + ");var e=rollFind(mmrRollRef('attack'," + JSON.stringify(r[0][1]) + ")),l=mmrWeaponsFor(mmrEffective(S.char),e.abil),d=mmrWeaponDefault(e);"
+      + "var best=0;l.forEach(function(w){if(w.group==='Yours'&&!w.bonus.own)best=Math.max(best,mmrWeaponMult(w,e.dmg.mult))});"
+      + "return [l[0].group,d,best,e.dmg.mult];})()");
+    const consistent = own[1] ? own[2] > own[3] : own[2] <= own[3];
+    return (own[0] === 'Yours' && consistent) || JSON.stringify({ sample: r.slice(0, 4), own });
+  });
+  dv("mmrPlayProfile('spider-man-miles-morales');showTab('hero');");
+  check('[pools] Health and Focus are tracked beside the sheet, and the sheet itself is not touched', () => {
+    const r = dv("(function(){var c=S.char,h0=mmrPoolNow(c,'health');mmrPoolAdd('health',-53);mmrPoolAdd('focus',-5);"
+      + "return [h0,mmrPoolNow(c,'health'),c.blocks.pools.health,mmrPoolNow(c,'focus'),c.sheet.health,c.sheet.focus,mmrProfile('spider-man-miles-morales').health];})()");
+    return r.join() === '90,37,37,55,90,60,90' || JSON.stringify(r);
+  });
+  check('[pools] the number repaints in place: the sheet is not redrawn under a roll or a half-typed amount', () => {
+    const box = ddoc.querySelector('#hero-sheet [data-mmr-pool="health"]');
+    if (!box) return 'no Health tracker on the hero sheet';
+    const amt = ddoc.getElementById('mmr-amt-focus');
+    amt.value = '7';
+    dv("mmrPoolAdd('health',-7)");
+    const same = ddoc.querySelector('#hero-sheet [data-mmr-pool="health"]') === box;
+    return (same && box.textContent === '30' && ddoc.getElementById('mmr-amt-focus') === amt && amt.value === '7') || JSON.stringify({ same, text: box.textContent, amt: amt.value });
+  });
+  check('[pools] the amount box and its two buttons: typed amount, empty is 1, and it clears itself', () => {
+    const amt = ddoc.getElementById('mmr-amt-health');
+    const btn = t => [...amt.parentNode.querySelectorAll('button')].find(b => b.textContent.indexOf(t) >= 0);
+    amt.value = '12'; btn('Lose').click();
+    const a = dv("mmrPoolNow(S.char,'health')"), cleared = amt.value === '';
+    btn('Gain').click();
+    const b = dv("mmrPoolNow(S.char,'health')");
+    ddoc.getElementById('mmr-amt-focus').value = '';
+    return (a === 18 && cleared && b === 19) || JSON.stringify({ a, cleared, b });
+  });
+  check('[pools] the maximum is a ceiling, full is stored as nothing, and there is no floor (p. 34)', () => {
+    const r = dv("(function(){var c=S.char,o=[];mmrPoolAdd('health',500);o.push(mmrPoolNow(c,'health'),'health' in c.blocks.pools);"
+      + "mmrPoolAdd('health',-90);o.push(mmrPoolNow(c,'health'),mmrPoolStatus('health',mmrPoolNow(c,'health'),90));"
+      + "mmrPoolAdd('health',-90);o.push(mmrPoolNow(c,'health'),mmrPoolStatus('health',mmrPoolNow(c,'health'),90));"
+      + "mmrPoolReset('focus');mmrPoolAdd('focus',-60);o.push(mmrPoolStatus('focus',mmrPoolNow(c,'focus'),60).split(':')[0]);"
+      + "mmrPoolAdd('focus',-60);o.push(mmrPoolStatus('focus',mmrPoolNow(c,'focus'),60));mmrPoolReset('health');mmrPoolReset('focus');"
+      + "o.push(JSON.stringify(c.blocks.pools));return o;})()");
+    return r.join('|') === '90|false|0|Unconscious|-90|Killed|Demoralized|Shattered|{}' || JSON.stringify(r);
+  });
+  check('[pools] the state shows on the tracker in the book\'s word', () => {
+    dv("mmrPoolAdd('focus',-60)");
+    const st = ddoc.querySelector('#hero-sheet [data-mmr-status="focus"]').textContent;
+    dv("mmrPoolReset('focus')");
+    const clear = ddoc.querySelector('#hero-sheet [data-mmr-status="focus"]').textContent;
+    return (/^Demoralized/.test(st) && clear === '') || JSON.stringify({ st, clear });
+  });
+  check('[pools] a successful recovery can be added to the pool, once, and not past the maximum', () => {
+    const r = dv("(function(){var c=S.char;mmrKarmaReset();mmrPoolAdd('health',-50);mmrDiceFix([2,1,5]);sysRollSkill(mmrRollRef('recover','health'));"
+      + "var offered=/mmrRollRecover/.test(mmrRollResultHTML(S.dice));mmrRollRecover();mmrRollRecover();var a=mmrPoolNow(c,'health');"
+      + "mmrDiceFix([2,1,5]);sysRollSkill(mmrRollRef('recover','health'));mmrRollRecover();var b=mmrPoolNow(c,'health');"
+      + "mmrDiceFix([1,2,1]);sysRollSkill(mmrRollRef('recover','focus'));var failed=/mmrRollRecover/.test(mmrRollResultHTML(S.dice));mmrDiceFix([]);mmrKarmaReset();"
+      + "return [offered,a,b,S.dice.success,failed];})()");
+    return (r[0] === true && r[1] === 82 && r[2] === 90 && r[3] === false && r[4] === false) || JSON.stringify(r);
+  });
+  check('[pools] a power\'s Focus cost is read off its rule and can be paid from the roll, once', () => {
+    const parse = dv("[mmrFocusCost('5 Focus'),mmrFocusCost('10 or more Focus'),mmrFocusCost('5Focus per turn'),mmrFocusCost('Varies'),mmrFocusCost(undefined)].map(function(c){return c?c.n:null})");
+    const r = dv("(function(){var c=S.char;mmrPoolReset('focus');S.dice=Object.assign(mmrResolve({entry:{kind:'power',name:'X',value:0,cost:{n:15,text:'15 Focus'}}}),{systemId:SYS.id});"
+      + "var offered=/Spend 15 Focus/.test(mmrRollResultHTML(S.dice));mmrRollPay();mmrRollPay();var f=mmrPoolNow(c,'focus');mmrPoolReset('focus');"
+      + "var withCost=0;MMR_PROFILES.slice(0,60).forEach(function(p){if(p.rankX)return;mmrRollEntries({sheet:JSON.parse(JSON.stringify(p)),suitSplit:true}).forEach(function(e){if(e.cost)withCost++})});"
+      + "return [offered,f,withCost];})()");
+    return (parse.join() === '5,10,5,,' && r[0] === true && r[1] === 45 && r[2] > 10) || JSON.stringify({ parse, r });
+  });
+  check('[pools] what you are down carries into a suit with a different maximum, and editing shows no tracker', () => {
+    const r = dv("(function(){mmrPlayProfile('iron-man-tony-stark');var c=S.char,lo=c.activeLoadout,inMax=mmrPoolMax(c,'health');mmrPoolAdd('health',-35);"
+      + "mmrLoadoutActivate('base');var outMax=mmrPoolMax(c,'health'),out=mmrPoolNow(c,'health');mmrLoadoutActivate(lo);var back=mmrPoolNow(c,'health');"
+      + "return [inMax,outMax,out,back];})()");
+    dv("sysToggleEdit()");
+    const editing = ddoc.querySelectorAll('#hero-sheet [data-mmr-pool]').length;
+    dv("sysToggleEdit()");
+    const reading = ddoc.querySelectorAll('#hero-sheet [data-mmr-pool]').length;
+    dv("_npcTab='official';showTab('npcs')");
+    const official = ddoc.querySelectorAll('#page-npcs [data-mmr-pool], #page-npcs .mmr-pool-ctl, #page-npcs .mmr-die').length;
+    dv("showTab('hero')");
+    const down = r[1] - r[2];
+    return (r[0] !== r[1] ? (down === 35 || r[2] === r[1] - 35) : true) && r[3] === r[0] - 35 && editing === 0 && reading === 2 && official === 0
+      || JSON.stringify({ r, editing, reading, official });
+  });
+
+  // What the rules review found: each of these was read wrongly off the power's text.
+  const pr = name => dv("(function(){var p=mmrPowerRoll(MMR_POWER_RULES[" + JSON.stringify(name) + "].effect);return p?JSON.stringify(p):'null'})()");
+  const prj = name => JSON.parse(pr(name));
+  check('[rules] a power deals the damage its text says: half, regular, double, triple, or none without an M', () => {
+    const want = { 'Whirling Frenzy': [0.5, 1], 'Dazzle': [0, 1], 'Headshot': [2, 3], 'Sniping': [1, 3], 'Leg Sweep': [1, 1],
+      'Clobber': [1, 2], 'Venom Burst': [0, 0.5], 'Elemental Prison': [0, 1], 'Molecular Destabilization': [1, 2], 'Covering Fire': [1, 2] };
+    const bad = Object.keys(want).filter(k => { const p = prj(k); return !p || !p.damage || p.s !== want[k][0] || p.f !== want[k][1]; });
+    return bad.length === 0 || bad.map(k => k + ' ' + pr(k)).join(' | ');
+  });
+  check('[rules] damage reduction named in a power is not damage dealt, and a check that hurts nobody is not an attack', () => {
+    const hex = prj('Protection Hex'), tp = prj('Teleport Other'), mind = prj('Mind Reading');
+    return (!hex.damage && !hex.attack && !tp.damage && !tp.attack && tp.vs === 'vigilance' && mind && !mind.attack) || JSON.stringify({ hex, tp, mind });
+  });
+  check('[rules] which pool is hurt, whose reduction applies, and when it is ignored', () => {
+    const cf = prj('Covering Fire'), dp = prj('Disrupt Person'), md = prj('Molecular Destabilization'), jy = prj('Jinx You');
+    return (cf.pool === 'focus' && cf.drPool === 'health' && dp.noDR === 'always' && md.noDR === 'fantastic' && jy.vs === 'melee' && jy.pool === 'health')
+      || JSON.stringify({ cf, dp, md, jy });
+  });
+  check('[rules] a stated target number is read, a roll to beat is not a defense, and somebody else\'s check is not offered', () => {
+    const cure = prj('Cure-All'), blink = prj('Blink Defense'), cb = prj('Catch Bullets');
+    const off = dv("(function(){var n=0;MMR_PROFILES.forEach(function(p){if(p.rankX)return;mmrRollEntries({sheet:JSON.parse(JSON.stringify(p)),suitSplit:true}).forEach(function(e){if(e.kind==='power'&&MMR_NO_ROLL[e.name])n++})});return n})()");
+    return (cure.tn === 12 && blink.vs === '' && cb.vs === '' && off === 0) || JSON.stringify({ cure, blink, cb, off });
+  });
+  check('[rules] Focus cannot be spent below 1, and weapons that deal no damage are not offered as a multiplier', () => {
+    const r = dv("(function(){var c=S.char;mmrPoolReset('focus');var max=mmrPoolMax(c,'focus');mmrPoolAdd('focus',-(max-10));"
+      + "S.dice=Object.assign(mmrResolve({entry:{kind:'power',name:'X',value:0,cost:{n:15,text:'15 Focus'}}}),{systemId:SYS.id});mmrRollPay();var f=mmrPoolNow(c,'focus');mmrPoolReset('focus');"
+      + "var ws=mmrWeaponsFor(mmrEffective(c),'agility').concat(mmrWeaponsFor(mmrEffective(c),'melee')).map(function(w){return w.name});"
+      + "return [f,ws.filter(function(n){return MMR_NO_DAMAGE_GEAR[n.replace(/ \\(thrown\\)$/,'')]}).length,ws.length];})()");
+    return (r[0] === 10 && r[1] === 0 && r[2] > 5) || JSON.stringify(r);
+  });
+  // What the code review found.
+  check('[review] a form drawn with a power loaded has the edge picking it sets, on every surface', () => {
+    const r = dv("(function(){mmrPlayProfile('abomination-emil-blonsky');showTab('hero');"
+      + "var e=mmrRollEntries(S.char).filter(function(x){return x.kind==='power'&&x.adv===1})[0];rollPopOpen(e.ref,null);"
+      + "var a=document.getElementById('sp-adv').value;popClose();showTab('dice');var b=document.getElementById('sd-adv').value;"
+      + "showTab('hero');var c=document.getElementById('sm-adv').value;return [a,b,c];})()");
+    return r.join() === '1,1,1' || JSON.stringify(r);
+  });
+  check('[review] a roll in the popover is not lost when the popover closes: it goes to the sheet\'s sticky answer', () => {
+    const r = dv("(function(){showTab('hero');clearRollToast();rollPopOpen(mmrRollRef('check','melee'),null);mmrDiceFix([2,3,2]);"
+      + "document.getElementById('sp-adv').value='1';sysDoRollFrom('sp');popClose();"
+      + "var t=document.getElementById('quick-roll-toast');var live=t.querySelectorAll('button.mmr-d').length;"
+      + "sysToggleEdit();var kept=document.getElementById('quick-roll-toast').querySelectorAll('button.mmr-d').length;sysToggleEdit();"
+      + "return [live,kept,S.dice.edges];})()");
+    return r.join() === '3,3,1' || JSON.stringify(r);
+  });
+  check('[review] a card left showing an older roll is redrawn as the live one, so its buttons act on what it shows', () => {
+    const r = dv("(function(){showTab('hero');mmrDiceFix([5,5,5]);sysRollSkill(mmrRollRef('check','logic'));"
+      + "rollPopOpen(mmrRollRef('check','logic'),null);mmrDiceFix([4,4,4]);sysDoRollFrom('sp');"
+      + "var t=document.getElementById('quick-roll-toast').querySelector('.mmr-roll-total');var s=document.getElementById('sp-result').querySelector('.mmr-roll-total');"
+      + "var out=[t?t.textContent:'',s?s.textContent:'',String(S.dice.total)];popClose();clearRollToast();return out;})()");
+    return (r[0] === r[2] && r[1] === r[2]) || JSON.stringify(r);
+  });
+  check('[review] a logged roll that is rerolled rewrites its log entry instead of leaving the old total', () => {
+    const r = dv("(function(){mmrPlayProfile('spider-man-miles-morales');mmrKarmaReset();var n0=S.notes.length;mmrDiceFix([2,3,2]);sysRollSkill(mmrRollRef('check','melee'),{extra:{tn:30}});"
+      + "var t0=S.dice.total;mmrRollLog();mmrKarmaEdge();mmrDiceFix([6]);mmrEdgeReroll(0);mmrDiceFix([]);var last=S.notes[S.notes.length-1];"
+      + "var out=[S.notes.length-n0,S.dice.total-t0,last.title.indexOf(': '+S.dice.total+' ')>0,S.dice.logged];S.notes.length=n0;mmrKarmaReset();return out;})()");
+    return (r[0] === 1 && r[1] === 4 && r[2] === true && r[3] === true) || JSON.stringify(r);
+  });
+  check('[review] a pool amount that is not a whole number is refused, not read as another number', () => {
+    const r = dv("(function(){showTab('hero');mmrPoolReset('health');var max=mmrPoolMax(S.char,'health'),el=document.getElementById('mmr-amt-health');"
+      + "var out=['2.5','-5','1e3','abc'].map(function(v){el.value=v;mmrPoolApply('health',-1);return mmrPoolNow(S.char,'health')===max});"
+      + "el.value='7';mmrPoolApply('health',-1);out.push(max-mmrPoolNow(S.char,'health'));mmrPoolReset('health');return out;})()");
+    return r.join() === 'true,true,true,true,7' || JSON.stringify(r);
+  });
+  check('[review] a roster row typed with signed scores is still a target, and the picked target keeps its own name', () => {
+    const r = dv("(function(){var d=mmrNpcDefense({abilities:'Agility +3 (Defense 13, Check +3)'},'agility'),m=mmrNpcDefense({abilities:'Melee -1 (Defense 9, Check -1)'},'melee');"
+      + "var n0=S.npcs.length;S.npcs.push({name:'Row A',abilities:'Melee 2 (Defense 12, Check +2)'},{name:'Row B',abilities:'Melee 4 (Defense 14, Check +4)'});"
+      + "showTab('hero');rollPopOpen(mmrRollRef('attack','melee'),null);var sel=document.getElementById('sp-tnpick');"
+      + "var o=[].slice.call(sel.options).filter(function(x){return x.dataset.n==='Row A'})[0];sel.value=o.value;mmrDiceTnPick('sp');"
+      + "S.npcs.splice(n0,1);var f=mmrDiceReadForm('sp');popClose();S.npcs.length=n0;return [d,m,f.tn,f.vsName];})()");
+    return r.join() === '13,9,12,Row A' || JSON.stringify(r);
+  });
   check('[d616] the Dice tab no longer says the roller is still to come', () => {
     dv("showTab('dice')");
     const t = ddoc.getElementById('dice-content').textContent;

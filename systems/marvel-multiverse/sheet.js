@@ -565,9 +565,24 @@ function mmrVitalsBandHTML(p, ed, ch) {
       : `<div class="mmr-vt-v">${esc(String(v === undefined || v === null || v === '' ? '–' : v))}</div>`
         + `<div class="mmr-vt-s">DR ${esc(String(drV ? mmrSigned(drV) : 0))}</div>`)
     + '</div>';
+  // Your own sheet, read: what is LEFT, with the maximum beside it (pools.js). The amount
+  // is a text box on purpose: it writes nothing by being typed in, and the two buttons do.
+  const track = (key, label, max, drV) => {
+    const now = mmrPoolNow(ch, key), st = mmrPoolStatus(key, now, Number(max) || 0);
+    return `<div class="mmr-vt is-track"><div class="mmr-vt-k">${label}</div>`
+      + `<div class="mmr-vt-v"><span data-mmr-pool="${key}"${st ? ' class="is-down"' : ''}>${esc(String(now))}</span>`
+      + `<span class="mmr-vt-max">/ ${esc(String(max === undefined || max === null || max === '' ? '–' : max))}</span></div>`
+      + `<div class="mmr-vt-s">DR ${esc(String(drV ? mmrSigned(drV) : 0))}<span class="mmr-pool-st" data-mmr-status="${key}">${esc(st)}</span></div>`
+      + `<div class="mmr-pool-ctl"><input class="mmr-pool-amt" id="mmr-amt-${key}" type="text" inputmode="numeric" placeholder="amount"`
+      + ` title="How much ${label} to lose or gain. Empty is 1." onkeydown="if(event.key==='Enter'){event.preventDefault();mmrPoolApply('${key}',-1)}">`
+      + `<button class="btn btn-secondary btn-xs" onclick="mmrPoolApply('${key}',-1)" title="Lose that much ${label}">− Lose</button>`
+      + `<button class="btn btn-secondary btn-xs" onclick="mmrPoolApply('${key}',1)" title="Gain that much ${label}, up to the maximum">+ Gain</button>`
+      + `<button class="mmr-linkbtn" onclick="mmrPoolReset('${key}')" title="Back to full">full</button></div></div>`;
+  };
+  const tracked = !ed && ch && typeof mmrPoolNow === 'function';
   let h = `<div class="mmr-vband${ed ? ' is-edit' : ''}">`;
-  h += big('Health', p.health, 'healthDR', p.healthDR);
-  h += big('Focus', p.focus, 'focusDR', p.focusDR);
+  h += tracked ? track('health', 'Health', p.health, p.healthDR) : big('Health', p.health, 'healthDR', p.healthDR);
+  h += tracked ? track('focus', 'Focus', p.focus, p.focusDR) : big('Focus', p.focus, 'focusDR', p.focusDR);
   h += '<div class="mmr-vt is-misc">';
   if (ed) {
     h += '<div class="mmr-fgrid">' + mmrField('Rank', 'rank', p.rank, true) + mmrField('Karma', 'karma', p.karma, true)

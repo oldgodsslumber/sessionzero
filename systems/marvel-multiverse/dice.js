@@ -30,7 +30,8 @@ const MMR_DEGREES = {
     desc: '6 M 6: it succeeds whatever the target number, and any trouble is ignored.' },
   fantastic: { id: 'fantastic', name: 'Fantastic roll', color: 'var(--cyan)' },
   init: { id: 'init', name: 'Initiative', color: 'var(--text)' },
-  bonus: { id: 'bonus', name: 'Fantastic: you act in the bonus round', color: 'var(--cyan)' },
+  bonus: { id: 'bonus', name: 'Fantastic: you act in the bonus round', color: 'var(--cyan)',
+    desc: 'Unless you were surprised: a surprised character sits the bonus round out.' },
 };
 const MMR_ABILITY_NAME = { melee: 'Melee', agility: 'Agility', resilience: 'Resilience', vigilance: 'Vigilance', ego: 'Ego', logic: 'Logic' };
 
@@ -86,13 +87,23 @@ function mmrScore(d) {
   // Damage: the Marvel die times the multiplier, plus the ability, doubled on a Fantastic
   // success. Damage reduction comes off the multiplier first, and a multiplier under 1 is
   // no damage at all, not even the ability (pp. 34-35).
+  // A power may say otherwise, and then its own words win (p. 14): half damage on a
+  // success and full on a Fantastic one, damage only on a Fantastic one, triple. `s` and
+  // `f` are what a plain and a Fantastic success multiply the damage by. Some attacks
+  // ignore damage reduction, always or on a Fantastic success, and an adamantium weapon
+  // ignores a level of it.
   if (d.dmg) {
-    const x = d.dmg.mult - (d.dr || 0);
-    d.dmg.die = v[1];
-    d.dmg.x = x;
-    d.dmg.none = x < 1;
-    d.dmg.base = d.dmg.none ? 0 : v[1] * x + d.dmg.flat;
-    d.dmg.amount = d.dmg.base * (d.fantastic ? 2 : 1);
+    const g = d.dmg;
+    const skip = g.noDR === 'always' || (g.noDR === 'fantastic' && d.fantastic);
+    const dr = skip ? 0 : Math.max(0, (d.dr || 0) - (g.wIgnore || 0));
+    const x = g.mult - dr;
+    g.die = v[1];
+    g.dr = dr;
+    g.x = x;
+    g.none = x < 1;
+    g.base = g.none ? 0 : v[1] * x + g.flat;
+    g.factor = d.fantastic ? (g.f === undefined ? 2 : g.f) : (g.s === undefined ? 1 : g.s);
+    g.amount = Math.floor(g.base * g.factor);
   }
   // A recovery: the Marvel die times Rank, plus the ability, doubled on a Fantastic
   // success, as the book's own example works it (p. 36).
@@ -119,7 +130,29 @@ function mmrResolve(o) {
   if (e && e.abil) d.abil = e.abil;
   if (e && e.vs) d.vs = e.vs;
   if (o.vsName) d.vsName = String(o.vsName);
-  if (e && e.dmg) d.dmg = { mult: Number(e.dmg.mult) || 0, flat: Number(e.dmg.flat) || 0, pool: e.dmg.pool || '' };
+  if (e && e.dmg) {
+    d.dmg = { mult: Number(e.dmg.mult) || 0, flat: Number(e.dmg.flat) || 0, pool: e.dmg.pool || '' };
+    if (typeof e.dmg.s === 'number') d.dmg.s = e.dmg.s;
+    if (typeof e.dmg.f === 'number') d.dmg.f = e.dmg.f;
+    if (e.dmg.noDR) d.dmg.noDR = e.dmg.noDR;
+  }
+  // A weapon in hand. Its bonus does not add to Mighty or anything else: the largest
+  // bonus counts and the rest do nothing (p. 34), so the multiplier is the larger of the
+  // sheet's printed one and Rank plus the weapon's. A weapon with a multiplier of its own
+  // (a grenade's ×2) uses that and not the thrower's.
+  if (d.dmg && o.weapon && mmrTakesWeapon(e)) {
+    const w = mmrWeaponFind(e.abil, o.weapon);
+    if (w) {
+      d.dmg.printed = d.dmg.mult;
+      d.dmg.mult = mmrWeaponMult(w, d.dmg.mult);
+      d.dmg.weapon = w.name;
+      d.dmg.wtext = w.text;
+      if (w.own) d.dmg.wOwn = true;
+      if (w.ignoreDR) d.dmg.wIgnore = w.ignoreDR;
+      if (w.effect) d.dmg.wnote = w.effect;
+    }
+  }
+  if (e && e.cost) d.cost = { n: e.cost.n, text: e.cost.text };
   if (e && e.power) { d.power = e.power; d.effect = e.effect || ''; if (e.page) d.page = e.page; }
   if (e && e.kind === 'recover') {
     // Costs a point of Karma, and no second point can be spent on the roll (p. 36).
@@ -144,49 +177,7 @@ function mmrResolve(o) {
   return JSON.parse(JSON.stringify(d));
 }
 
-// ─── Karma ───────────────────────────────────────────────────────────────────
-// What is left of it, kept beside the sheet and not on it: the sheet says how much a
-// character HAS (their Rank, with the Heroic tag), this says how much is unspent tonight.
-// Absent means full, so a character nobody has spent for carries nothing extra.
-function mmrKarmaMax(ch) {
-  const e = (typeof mmrEffective === 'function') ? mmrEffective(ch) : null;
-  return e ? (Number(e.karma) || 0) : 0;
-}
-function mmrKarmaNow(ch) {
-  const p = ch && ch.blocks && ch.blocks.pools;
-  return (p && typeof p.karma === 'number') ? p.karma : mmrKarmaMax(ch);
-}
-function mmrKarmaWrite(n) {
-  const ch = S.char;
-  if (!ch || typeof mmrIsOwned !== 'function' || !mmrIsOwned(ch)) return false;
-  ch.blocks = ch.blocks || {};
-  ch.blocks.pools = ch.blocks.pools || {};
-  if (n === null) delete ch.blocks.pools.karma;
-  else ch.blocks.pools.karma = Math.max(0, Math.round(n));
-  return true;
-}
-// Paint the number where it shows, without redrawing the sheet: a redraw would throw away
-// the roll result sitting on it.
-function mmrKarmaPaint() {
-  const now = mmrKarmaNow(S.char);
-  [].slice.call(document.querySelectorAll('[data-mmr-karma]')).forEach(el => { el.textContent = String(now); });
-}
-function mmrKarmaAdd(delta) {
-  if (!mmrKarmaWrite(mmrKarmaNow(S.char) + delta)) return;
-  save(); mmrKarmaPaint(); sysRefreshRoll();
-}
-// A decent night's sleep (p. 20).
-function mmrKarmaReset() {
-  if (!mmrKarmaWrite(null)) return;
-  save(); mmrKarmaPaint(); sysRefreshRoll();
-}
-// One point, if there is one. No save here: the roll that asked saves.
-function mmrKarmaTake() {
-  const now = mmrKarmaNow(S.char);
-  if (now < 1 || !mmrKarmaWrite(now - 1)) return false;
-  if (typeof document !== 'undefined') mmrKarmaPaint();
-  return true;
-}
+// Karma, and what is left of Health and Focus, live in pools.js.
 
 // ─── what a power's words ask you to roll ────────────────────────────────────
 // "makes a ranged attack", "makes an Ego check against the target's Vigilance defense",
@@ -195,11 +186,57 @@ function mmrKarmaTake() {
 // (p. 30); anything else names its own. A roll against a defense is an attack and adds
 // the ability score; the non-combat number is for "checks other than attacks".
 // Null for a power with nothing to roll. The player can always roll something else.
+// How much of the regular damage a sentence says is dealt: half, regular, double, triple.
+// Null when the sentence deals none. "half that much Focus" is healing, not damage, so
+// the multiple has to sit beside the word damage.
+function mmrDamageFactor(sentence) {
+  // "grants Health Damage Reduction 1" is protection, not damage dealt.
+  const s = String(sentence || '').replace(/Damage Reduction/gi, 'DR');
+  if (!/\bdamage\b/i.test(s)) return null;
+  if (/not doubled/i.test(s)) return 1;
+  if (/\bhalf\b[^,.;]{0,30}\bdamage\b/i.test(s)) return 0.5;
+  if (/\btriple\b[^,.;]{0,30}\bdamage\b|\bdamage is tripled\b/i.test(s)) return 3;
+  if (/\b(?:double|twice)\b[^,.;]{0,30}\bdamage\b|\bdamage is doubled\b/i.test(s)) return 2;
+  return 1;
+}
+// What a power's text says its damage is on a plain success and on a Fantastic one.
+// Null when it deals none either way.
+function mmrPowerDamage(text) {
+  const ss = String(text || '').replace(/\bvs\./gi, 'vs').split(/(?<=\.)\s+/);
+  const isFan = x => /\bFantastic\b/i.test(x);
+  const plain = ss.filter(x => !isFan(x));
+  const fan = ss.filter(isFan).join(' ');
+  const hitRe = /\b(?:is a success|it's a success|on a success|on each success|each success does|succeeds|is successful|success against)\b/i;
+  const hitAt = ss.findIndex(x => !isFan(x) && hitRe.test(x));
+  let onHit = plain.filter(x => hitRe.test(x)).join(' ');
+  // "If the attack is a success, the object explodes. All targets within 2 spaces take
+  // regular damage.": the damage of the success is in the sentence after it.
+  const next = hitAt >= 0 ? (ss[hitAt + 1] || '') : '';
+  if (onHit && mmrDamageFactor(onHit) === null && next && !isFan(next) && !/^(?:If|A failure|On a failure)\b/i.test(next) && mmrDamageFactor(next) !== null) onHit += ' ' + next;
+  // What a success does, from the sentence that says so; a power that never says "on a
+  // success" states its damage in some other plain sentence, or deals none without an M.
+  let s = onHit ? mmrDamageFactor(onHit) : null;
+  if (s === null && !onHit) {
+    const any = plain.filter(x => mmrDamageFactor(x) !== null && !/Damage Reduction/i.test(x))[0];
+    s = any ? mmrDamageFactor(any) : null;
+  }
+  const fSaid = mmrDamageFactor(fan);
+  if (s === null && fSaid === null) return null;
+  s = s === null ? 0 : s;
+  // A Fantastic sentence that names its damage is the damage. One that only adds an
+  // effect ("is also knocked prone") leaves the damage as it was: the book writes
+  // "double damage" where it means it. No Fantastic sentence at all is the default: double.
+  const f = fSaid !== null ? fSaid : (fan ? s : s * 2);
+  return { s: s, f: f };
+}
+// Powers whose text describes a check that is somebody else's to make.
+const MMR_NO_ROLL = { 'Invisibility': 1, 'Webtrapping': 1 };
 function mmrPowerRoll(effect) {
-  const t = String(effect || '').split('\n\n')[0];
+  const t = String(effect || '');
   const AB = 'Melee|Agility|Resilience|Vigilance|Ego|Logic';
-  const m = new RegExp('\\b(?:makes?|requires?) (?:an?|one|a single) (close|ranged|' + AB + ')(?: action)? (attack|check)', 'i').exec(t);
+  const m = new RegExp('\\b(?:makes?|requires?) (?:an?|one|a single) (?:successful |bare-handed )?(close|ranged|' + AB + ')(?: vs\\.? TN (\\d+))?(?: action)? (attack|check)', 'i').exec(t);
   if (!m) return null;
+  const word = m[3].toLowerCase();
   const w = m[1].toLowerCase();
   const abil = w === 'close' ? 'melee' : w === 'ranged' ? 'agility' : w;
   // The rest of that sentence. "vs." ends in a full stop that does not end the sentence.
@@ -209,17 +246,152 @@ function mmrPowerRoll(effect) {
   const a = /^\s*with (a double edge|an edge|double trouble|trouble)/i.exec(rest);
   const adv = a ? ({ 'a double edge': 2, 'an edge': 1, 'double trouble': -2, 'trouble': -1 })[a[1].toLowerCase()] : 0;
   let vs = '';
-  const v1 = new RegExp('\\b(' + AB + ")(?:'s)? defense", 'i').exec(rest)
-    || new RegExp('\\b(?:against|vs|to) [^.]{0,40}?\\b(' + AB + ')\\b', 'i').exec(rest);
+  const v1 = new RegExp('\\b(' + AB + ")(?:'s)? defense", 'i').exec(rest);
+  // "against the attacker's Agility check result" is a roll to beat, not a defense.
+  const v2 = v1 ? null : new RegExp('\\b(?:against|vs|to) [^.]{0,40}?\\b(' + AB + ')\\b(?! (?:check|attack|action))', 'i').exec(rest);
+  const beats = /\b(?:check|attack) result\b/i.test(rest);
   if (v1) vs = v1[1].toLowerCase();
-  else if (w === 'close' || (w === 'melee' && m[2].toLowerCase() === 'attack')) vs = 'melee';
-  else if (w === 'ranged' || (w === 'agility' && m[2].toLowerCase() === 'attack')) vs = 'agility';
-  const attack = m[2].toLowerCase() === 'attack' || !!vs;
-  const damage = attack && /\bdamage\b/i.test(t);
-  return {
-    abil: abil, attack: attack, vs: vs, adv: adv, damage: damage,
-    pool: /\bFocus damage\b/i.test(t) ? 'focus' : /\bHealth damage\b/i.test(t) ? 'health' : '',
+  else if (v2 && !beats) vs = v2[1].toLowerCase();
+  else if (beats) vs = '';
+  else if (w === 'close' || (w === 'melee' && word === 'attack')) vs = 'melee';
+  else if (w === 'ranged' || (w === 'agility' && word === 'attack')) vs = 'agility';
+  // The roll's own outcome: from its sentence on, and not the follow-up rolls a power
+  // allows on later turns, whose damage is theirs and not this attack's.
+  let own = t.slice(m.index);
+  const later = own.slice(m[0].length).search(/\b(?:During the character's subsequent turns|on each subsequent round|On (?:later|subsequent) turns)\b/i);
+  if (later >= 0) own = own.slice(0, m[0].length + later);
+  const dmg = mmrPowerDamage(own);
+  // An attack adds the ability score. A check adds the non-combat number even when it
+  // is rolled against somebody's defense: the bonus is for "checks other than attacks",
+  // and the book calls these checks. One that deals damage is an attack by any name.
+  const attack = word === 'attack' || !!dmg;
+  // A Melee check "to touch the target" that hurts is a close attack like any other.
+  if (!vs && !beats && attack && (abil === 'melee' || abil === 'agility')) vs = abil;
+  // "apply Health Damage Reduction" is not Health damage, and "any damage taken is then
+  // applied to the target's Focus" is Focus damage without the two words together.
+  // Nor is "(instead of Health damage)".
+  const tp = own.replace(/Damage Reduction/gi, 'DR').replace(/instead of (?:Health|Focus) damage/gi, '');
+  const focus = /\bFocus damage\b|\bdamage to their Focus\b|\bapplied to the target's Focus\b/i.test(tp), health = /\bHealth damage\b/i.test(tp);
+  const out = {
+    abil: abil, attack: attack, vs: vs, adv: adv, damage: !!dmg,
+    // Close and ranged attacks are physical unless the power says Focus.
+    pool: focus && !health ? 'focus' : (health || abil === 'melee' || abil === 'agility') ? (focus && !health ? 'focus' : 'health') : (focus ? 'focus' : ''),
   };
+  if (m[2]) out.tn = Number(m[2]);
+  if (dmg) { out.s = dmg.s; out.f = dmg.f; }
+  // "apply Health Damage Reduction normally" on an attack that hurts Focus: the reduction
+  // is the Health one. "ignoring any Health Damage Reduction": none applies.
+  if (/\bapply Health Damage Reduction\b/i.test(t)) out.drPool = 'health';
+  const ign = /\bignor\w+ (?:any |all |the target's )?(?:Health |Focus )?Damage Reduction\b/i;
+  if (ign.test(t)) out.noDR = ign.test(t.replace(/\bvs\./gi, 'vs').split(/(?<=\.)\s+/).filter(x => !/\bFantastic\b/i.test(x)).join(' ')) ? 'always' : 'fantastic';
+  return out;
+}
+
+// "5 Focus", "10 or more Focus", "5Focus per turn": the least a power costs to use once.
+// Null for "Varies" and the ones that point at another power.
+function mmrFocusCost(text) {
+  const m = /^\s*(\d+)\s*(or more\s+)?Focus\b/i.exec(String(text || ''));
+  return m ? { n: Number(m[1]), text: String(text).replace(/(\d)Focus/, '$1 Focus') } : null;
+}
+
+// ─── weapons ─────────────────────────────────────────────────────────────────
+// What a close (Melee) or ranged (Agility) attack can be made with: the hero's own iconic
+// items and iconic-weapon powers first, then the books' common weapons (rules.js MMR_GEAR;
+// mounted weapons are a vehicle's and are not offered to a hand).
+function mmrWeaponBonus(s) {
+  const m = /^([+×x-]?)\s*(\d+)$/.exec(String(s === undefined || s === null ? '' : s).trim());
+  if (!m) return null;
+  return (m[1] === '×' || m[1] === 'x') ? { own: true, n: Number(m[2]) } : { own: false, n: (m[1] === '-' ? -1 : 1) * Number(m[2]) };
+}
+function mmrWeaponsFor(eff, abil) {
+  if (!eff || (abil !== 'melee' && abil !== 'agility')) return [];
+  const out = [], seen = {};
+  const add = (name, bonus, group, range, effect, ignoreDR) => {
+    const b = mmrWeaponBonus(bonus), key = String(name).toLowerCase();
+    if (!b || seen[key]) return;
+    seen[key] = 1;
+    const w = { name: String(name), bonus: b, text: (b.own ? '×' : (b.n < 0 ? '−' : '+')) + Math.abs(b.n), group: group };
+    if (b.own) w.own = true;
+    if (range) w.range = String(range);
+    if (effect) w.effect = String(effect);
+    if (ignoreDR) { w.ignoreDR = ignoreDR; w.effect = (w.effect ? w.effect + ' ' : '') + 'Ignores ' + ignoreDR + ' level' + (ignoreDR === 1 ? '' : 's') + ' of Health damage reduction.'; }
+    out.push(w);
+  };
+  const line = it => (typeof mmrWeaponParse === 'function' ? mmrWeaponParse(mmrItemWeaponLine(it)) : null);
+  // Adamantium: "Ignores 1 level of Health Damage Reduction", on the item or in the brackets.
+  const ignores = text => { const m = /\bignores? (\d+) levels? of (?:Health )?(?:DR|Damage Reduction)\b/i.exec(String(text || '')); return m ? Number(m[1]) : 0; };
+  (eff.items || []).filter(it => it && !it.lost).forEach(it => {
+    const w = line(it);
+    if (w && w[abil]) add(it.name, w[abil], 'Yours', abil === 'melee' ? w.reach : w.range, '', ignores((it.powers || []).join(' | ')));
+  });
+  (eff.powers || []).forEach(x => {
+    const n = String((x && x.name) || '');
+    if (!/^Iconic Weapon:/i.test(n)) return;
+    const cat = (typeof mmrIconicWeaponMatch === 'function') ? mmrIconicWeaponMatch(n) : null;
+    const name = cat ? cat.name : n.replace(/^Iconic Weapon:\s*/i, '').replace(/\s*[([].*$/, '').trim();
+    const w = cat ? line(cat) : null;
+    const ign = ignores(n) || (cat ? ignores((cat.powers || []).join(' | ')) : 0);
+    if (w && w[abil]) { add(name, w[abil], 'Yours', abil === 'melee' ? w.reach : w.range, '', ign); return; }
+    // The Core book prints the bonus in the power's own brackets: "[+1 Melee damage
+    // multiplier; ...]", or with no ability named, which is then either.
+    const m = /([+]\s*\d+)\s*(?:(Melee and Agility|Melee\/Agility|Melee|Agility)\s+)?damage multiplier/i.exec(n);
+    if (m && (!m[2] || m[2].toLowerCase().indexOf(abil) >= 0)) add(name, m[1].replace(/\s+/g, ''), 'Yours', '', '', ign);
+  });
+  const G = (typeof MMR_GEAR === 'undefined') ? {} : MMR_GEAR;
+  Object.keys(G).forEach(k => {
+    const r = G[k];
+    // A stun gun, a smoke grenade: rolled against another defense and dealing no damage,
+    // so the bonus the table prints for them is not a damage multiplier to offer here.
+    if (!r || r.kind !== 'weapon' || MMR_NO_DAMAGE_GEAR[k] || /\bno other damage\b|\bharmless\b/i.test(String(r.effect || ''))) return;
+    const reach = /reach/i.test(String(r.range || ''));
+    if (abil === 'melee') {
+      if (r.melee) add(k, r.melee.bonus, 'Common weapons', r.melee.range, r.effect);
+      else if (r.bonus && reach) add(k, r.bonus, 'Common weapons', r.range, r.effect || r.note);
+    } else {
+      const t = r.ranged || r.thrown;
+      if (t) add(r.ranged || /thrown/i.test(k) ? k : k + ' (thrown)', t.bonus, 'Common weapons', t.range, r.effect);
+      else if (r.bonus && r.range && !reach) add(k, r.bonus, 'Common weapons', r.range, r.effect || r.note);
+    }
+  });
+  return out;
+}
+const MMR_NO_DAMAGE_GEAR = { 'Stun Gun': 1, 'Night-Night Gun': 1, 'Stun Stick': 1, 'Flash-bang Grenade': 1, 'Smoke Grenade': 1, 'Tear-Gas Grenade': 1 };
+// A weapon goes on a close or ranged attack, and on a power that is one and deals damage.
+function mmrTakesWeapon(e) {
+  return !!(e && e.dmg && (e.kind === 'attack' || e.kind === 'power') && (e.abil === 'melee' || e.abil === 'agility'));
+}
+function mmrWeaponMult(w, printed) {
+  const eff = (typeof mmrEffective === 'function' && typeof S !== 'undefined' && S) ? mmrEffective(S.char) : null;
+  const rank = eff ? (Number(eff.rank) || 0) : 0;
+  return w.bonus.own ? w.bonus.n : Math.max(Number(printed) || 0, rank + w.bonus.n);
+}
+function mmrWeaponFind(abil, name) {
+  const eff = (typeof mmrEffective === 'function' && typeof S !== 'undefined' && S) ? mmrEffective(S.char) : null;
+  return mmrWeaponsFor(eff, abil).filter(w => w.name === name)[0] || null;
+}
+// The hero's own weapon that beats the printed multiplier by the most, if one does: the
+// one they would reach for. Never a weapon with its own multiplier, and never a common one.
+function mmrWeaponDefault(e) {
+  if (!mmrTakesWeapon(e)) return '';
+  const eff = mmrEffective(S.char);
+  let best = '', top = e.dmg.mult;
+  mmrWeaponsFor(eff, e.abil).forEach(w => {
+    if (w.group !== 'Yours' || w.bonus.own) return;
+    const m = mmrWeaponMult(w, e.dmg.mult);
+    if (m > top) { top = m; best = w.name; }
+  });
+  return best;
+}
+function mmrDiceWeaponOptions(e) {
+  if (!mmrTakesWeapon(e)) return '';
+  const list = mmrWeaponsFor(mmrEffective(S.char), e.abil);
+  if (!list.length) return '';
+  let h = `<option value="">— none (×${e.dmg.mult} as printed) —</option>`, group = '';
+  list.forEach(w => {
+    if (w.group !== group) { if (group) h += '</optgroup>'; group = w.group; h += `<optgroup label="${esc(group)}">`; }
+    h += `<option value="${esc(w.name)}">${esc(w.name)} (${esc(w.text)}) → ×${mmrWeaponMult(w, e.dmg.mult)}</option>`;
+  });
+  return h + '</optgroup>';
 }
 
 // ─── what there is to roll ───────────────────────────────────────────────────
@@ -262,20 +434,32 @@ function mmrRollEntries(ch) {
   const seen = {};
   const power = (printed, lookup) => {
     const r = lookup(printed);
-    if (!r || !r.rule || !r.rule.effect) return;
-    const pr = mmrPowerRoll(r.rule.effect);
+    if (!r || !r.rule || !r.rule.effect || MMR_NO_ROLL[r.name]) return;
+    // The power's own words, without the later books' notes mmrPowerRule adds under them:
+    // a note about somebody else's roll must not become this hero's.
+    const raw = (typeof mmrRuleFor === 'function' && MMR_POWER_RULES[r.name]) ? mmrRuleFor(MMR_POWER_RULES, printed) : null;
+    const text = (raw && raw.rule && raw.rule.effect) ? raw.rule.effect : r.rule.effect;
+    const pr = mmrPowerRoll(text);
     if (!pr) return;
     const ref = mmrRollRef('power', printed);
     if (seen[ref]) return;
     seen[ref] = 1;
     const val = pr.attack ? score(pr.abil) : check(pr.abil);
     const e = {
-      ref: ref, kind: 'power', name: r.name, power: r.name, effect: String(r.rule.effect).split('\n\n')[0],
-      note: MMR_ABILITY_NAME[pr.abil] + ' ' + mmrMod(val) + (pr.vs ? ' vs ' + MMR_ABILITY_NAME[pr.vs] + ' defense' : ''),
+      ref: ref, kind: 'power', name: r.name, power: r.name, effect: String(text),
+      note: MMR_ABILITY_NAME[pr.abil] + ' ' + mmrMod(val) + (pr.tn ? ' vs ' + pr.tn : pr.vs ? ' vs ' + MMR_ABILITY_NAME[pr.vs] + ' defense' : ''),
       value: val, abil: pr.abil, vs: pr.vs, adv: pr.adv, group: 'Powers', rank: 0,
     };
     if (r.rule.page) e.page = r.rule.page;
-    if (pr.damage) e.dmg = dmgOf(pr.abil, pr.pool);
+    const cost = mmrFocusCost(r.rule.cost);
+    if (cost) e.cost = cost;
+    if (pr.tn) e.tn = pr.tn;
+    if (pr.damage) {
+      e.dmg = dmgOf(pr.abil, pr.pool);
+      e.dmg.s = pr.s; e.dmg.f = pr.f;
+      if (pr.drPool) e.dmg.drPool = pr.drPool;
+      if (pr.noDR) e.dmg.noDR = pr.noDR;
+    }
     out.push(e);
   };
   (eff.powers || []).forEach(x => power(x.name, mmrPowerRule));
@@ -296,8 +480,8 @@ function mmrRollEntries(ch) {
 function mmrNpcDefense(n, abil) {
   const name = MMR_ABILITY_NAME[abil];
   if (!n || !name) return null;
-  const m = new RegExp(name + '\\s+-?\\d+\\s*\\(\\s*Defense\\s+(-?\\d+)', 'i').exec(String(n.abilities || ''));
-  if (m) return Number(m[1]);
+  const m = new RegExp(name + '\\s+[-+−]?\\d+\\s*\\(\\s*Defense\\s+([-+−]?\\d+)', 'i').exec(String(n.abilities || ''));
+  if (m) return Number(m[1].replace('−', '-'));
   const p = n.profile && typeof mmrProfile === 'function' ? mmrProfile(n.profile) : null;
   const a = p && p.abilities && p.abilities[abil];
   return a ? Number(a.def) : null;
@@ -322,7 +506,7 @@ function mmrDiceTnOptions(e) {
   const t = mmrDiceTargets(e);
   if (t.length) {
     h += `<optgroup label="${esc(MMR_ABILITY_NAME[e.vs])} defense of…">`;
-    t.forEach(x => { h += `<option value="npc:${x.i}">${esc(x.name)} (${x.def})</option>`; });
+    t.forEach(x => { h += `<option value="npc:${x.i}" data-n="${esc(x.name)}">${esc(x.name)} (${x.def})</option>`; });
     h += '</optgroup>';
   }
   return h;
@@ -332,6 +516,7 @@ function mmrDiceFormExtra(id, compact) {
   const row = compact ? ' style="display:flex;gap:6px;margin-bottom:6px"' : ' class="grid-2 mb-2"';
   const fg = (w, label, body) => `<div class="form-group" style="${w ? 'width:' + w + 'px;' : 'flex:1;min-width:0;'}margin:0"><label>${label}</label>${body}</div>`;
   const e = (typeof rollFind === 'function') ? rollFind(_rollLoaded) : null;
+  const wopts = mmrDiceWeaponOptions(e);
   return `<div${row}>`
     + fg(0, 'Target number', `<input type="number" id="${id}-tn" placeholder="none"${sz} oninput="mmrDiceTnTyped('${id}')">`)
     + fg(compact ? 74 : 0, 'Target DR', `<input type="number" id="${id}-dr" placeholder="0" min="0"${sz} title="The target's damage reduction. It comes off your damage multiplier.">`)
@@ -340,7 +525,11 @@ function mmrDiceFormExtra(id, compact) {
     + fg(0, 'Set it from', `<select id="${id}-tnpick"${sz} onchange="mmrDiceTnPick('${id}')">${mmrDiceTnOptions(e)}</select>`)
     + fg(0, 'How hard', `<select id="${id}-adj"${sz} onchange="mmrDiceTnPick('${id}')" title="Only changes a Challenging target number">`
       + MMR_TN_ADJ.map(a => `<option value="${a[1]}"${a[1] === 0 ? ' selected' : ''}>${a[0]}${a[1] ? ' (' + mmrMod(a[1]) + ')' : ''}</option>`).join('') + '</select>')
-    + '</div>';
+    + '</div>'
+    // Only a close or ranged attack has a weapon to choose; the row is there for the rest
+    // and hidden, so picking an attack does not have to rebuild the form.
+    + `<div id="${id}-wpnrow" style="margin-bottom:${compact ? 6 : 12}px;${wopts ? '' : 'display:none'}">`
+    + `<div class="form-group" style="margin:0"><label>Weapon</label><select id="${id}-wpn"${sz} title="A weapon's bonus does not add to the sheet's: the larger one counts.">${wopts}</select></div></div>`;
 }
 // Choosing where the target number comes from writes the number, so it can still be
 // corrected by hand. Challenging is 10 + Rank, moved by the adjective (p. 13); a
@@ -354,14 +543,29 @@ function mmrDiceTnPick(id) {
     tn.value = 10 + Number(pick.slice(5)) + (Number((g('adj') || {}).value) || 0);
     return;
   }
-  const n = (S.npcs || [])[Number(pick.slice(4))];
+  const n = mmrDicePicked(id);
   const e = rollFind(_rollLoaded);
   if (!n || !e) return;
   const def = mmrNpcDefense(n, e.vs);
   if (def !== null) tn.value = def;
   // Their damage reduction, when the roll says which kind of damage it deals. The books
   // print it as a minus ("-2"), and the rows keep it as printed.
-  if (dr && e.dmg && e.dmg.pool) dr.value = Math.abs(Number(e.dmg.pool === 'focus' ? n.focusDR : n.healthDR) || 0) || '';
+  // Not for an attack that ignores it outright.
+  const drPool = e.dmg ? (e.dmg.drPool || e.dmg.pool) : '';
+  if (dr && drPool && e.dmg.noDR !== 'always') dr.value = Math.abs(Number(drPool === 'focus' ? n.focusDR : n.healthDR) || 0) || '';
+}
+// The roster row the picker points at. The option carries a position, and the roster can
+// change under an open form (a sync, a removal), so the name it was offered under has to
+// match too; failing that, the row of that name wherever it now is.
+function mmrDicePicked(id) {
+  const sel = document.getElementById(id + '-tnpick');
+  const pick = sel ? String(sel.value || '') : '';
+  if (pick.indexOf('npc:') !== 0) return null;
+  const opt = sel.options[sel.selectedIndex];
+  const name = opt && opt.dataset ? String(opt.dataset.n || '') : '';
+  const rows = S.npcs || [], at = rows[Number(pick.slice(4))];
+  const is = n => !!n && String(n.name || 'Unnamed') === name;
+  return is(at) ? at : (rows.filter(is)[0] || null);
 }
 function mmrDiceTnTyped(id) {
   const p = document.getElementById(id + '-tnpick');
@@ -375,14 +579,23 @@ function mmrDiceOnPick(id, e) {
   if (g('adv')) g('adv').value = String((e && e.adv) || 0);
   if (g('tn')) { g('tn').value = (e && e.tn) ? e.tn : ''; g('tn').disabled = !!(e && (e.tn || e.kind === 'init')); }
   if (g('dr')) g('dr').value = '';
+  if (g('wpn')) {
+    const w = mmrDiceWeaponOptions(e);
+    g('wpn').innerHTML = w;
+    g('wpn').value = w ? mmrWeaponDefault(e) : '';
+    if (g('wpnrow')) g('wpnrow').style.display = w ? '' : 'none';
+  }
 }
 function mmrDiceReadForm(id) {
   const g = f => document.getElementById(id + '-' + f);
   const pick = (g('tnpick') || {}).value || '';
   const out = { tn: parseInt((g('tn') || {}).value, 10) || 0, dr: parseInt((g('dr') || {}).value, 10) || 0 };
+  if (g('wpn') && g('wpn').value) out.weapon = g('wpn').value;
   if (pick.indexOf('npc:') === 0) {
-    const n = (S.npcs || [])[Number(pick.slice(4))];
-    if (n && n.name) out.vsName = String(n.name);
+    // The name the number was set from, even if that row has since gone.
+    const sel = g('tnpick'), opt = sel.options[sel.selectedIndex];
+    const name = opt && opt.dataset ? String(opt.dataset.n || '') : '';
+    if (name) out.vsName = name;
   } else if (pick.indexOf('rank:') === 0) {
     const adj = Number((g('adj') || {}).value) || 0;
     out.vsName = (MMR_TN_ADJ.filter(a => a[1] === adj)[0] || ['Challenging'])[0] + ' for Rank ' + pick.slice(5);
@@ -400,11 +613,18 @@ function mmrStepText(s) {
 function mmrRollDamageText(d) {
   const g = d.dmg;
   if (!g) return '';
-  const what = g.pool === 'focus' ? 'Focus damage' : g.pool === 'health' ? 'Health damage' : 'Damage';
-  if (g.none) return what + ': none. Damage reduction ' + d.dr + ' takes the ×' + g.mult + ' multiplier below 1.';
-  const mult = d.dr ? '(' + g.mult + ' − ' + d.dr + ')' : String(g.mult);
-  return what + ': ' + g.die + ' × ' + mult + ' ' + (g.flat < 0 ? '− ' + (-g.flat) : '+ ' + g.flat) + ' = ' + g.base
-    + (d.fantastic ? ', doubled for the Fantastic success = ' + g.amount : '');
+  const what = (g.pool === 'focus' ? 'Focus damage' : g.pool === 'health' ? 'Health damage' : 'Damage')
+    + (g.weapon ? ' with ' + g.weapon + ' (' + g.wtext + ')' : '');
+  const dr = g.dr === undefined ? (d.dr || 0) : g.dr;
+  if (g.none) return what + ': none. ' + (dr ? 'Damage reduction ' + dr + ' takes the ×' + g.mult + ' multiplier below 1.' : 'Its multiplier is ×' + g.mult + '.');
+  const fac = g.factor === undefined ? (d.fantastic ? 2 : 1) : g.factor;
+  if (!fac) return what + ': none on a plain success. This one deals damage only on a Fantastic success.';
+  const mult = dr ? '(' + g.mult + ' − ' + dr + ')' : String(g.mult);
+  const how = fac === 1 ? '' : fac === 0.5 ? ', halved = ' : fac === 2 ? ', doubled = ' : fac === 3 ? ', tripled = ' : ', × ' + fac + ' = ';
+  let t = what + ': ' + g.die + ' × ' + mult + ' ' + (g.flat < 0 ? '− ' + (-g.flat) : '+ ' + g.flat) + ' = ' + g.base + (how ? how + g.amount : '');
+  if (d.fantastic && fac < 2) t += ' (this power\'s own Fantastic result, not the usual doubling)';
+  if ((d.dr || 0) > dr) t += '. ' + (g.noDR ? 'It ignores damage reduction' : 'The weapon ignores ' + ((d.dr || 0) - dr) + ' of the damage reduction');
+  return t;
 }
 function mmrRecoverText(d) {
   const r = d.rec;
@@ -470,6 +690,7 @@ function mmrRollResultHTML(d) {
     h += `<div class="mmr-roll-dmg">${esc(mmrRecoverText(d))}</div>`
       + `<div class="mmr-roll-note">${d.paid ? '1 Karma spent on the recovery.' : 'No Karma left to spend: this only counts if something else grants the recovery.'}</div>`;
   }
+  if (d.dmg && d.dmg.wnote) h += `<div class="mmr-roll-note">${esc(d.dmg.weapon)}: ${esc(d.dmg.wnote)}</div>`;
   if (d.effect) h += `<div class="mmr-roll-eff">${esc(d.effect)}${d.page ? ' <span class="mmr-page">p.&nbsp;' + esc(String(d.page)) + '</span>' : ''}</div>`;
   // What can still be done to this roll.
   let acts = '';
@@ -477,6 +698,16 @@ function mmrRollResultHTML(d) {
     const k = mmrKarmaNow(S.char);
     if (!live && !d.karmaSpent && !d.ultimate && k > 0) {
       acts += `<button class="btn btn-gold btn-xs" onclick="mmrKarmaEdge()" title="One point of Karma buys an edge on a check you just made. One point a check.">Spend Karma for an edge (${k} left)</button>`;
+    }
+    if (d.rec && d.success && !live) {
+      acts += d.recDone ? `<span class="mmr-roll-note">${esc(d.rec.pool)} added.</span>`
+        : `<button class="btn btn-gold btn-xs" onclick="mmrRollRecover()" title="Add it to your ${esc(d.rec.pool)}, up to the maximum">Add ${d.rec.amount} ${esc(d.rec.pool)}</button>`;
+    }
+    if (d.cost) {
+      // Focus cannot be spent down below 1: damage does that, a cost never.
+      acts += d.costPaid ? `<span class="mmr-roll-note">${d.cost.n} Focus spent.</span>`
+        : mmrPoolNow(S.char, 'focus') - d.cost.n < 1 ? `<span class="mmr-roll-note">Not enough Focus to spend ${d.cost.n}: a cost cannot take you below 1.</span>`
+          : `<button class="btn btn-secondary btn-xs" onclick="mmrRollPay()" title="This power costs ${esc(d.cost.text)}">Spend ${d.cost.n} Focus</button>`;
     }
     if (d.ultimate && !d.momentum && mmrSoloGauge()) {
       acts += `<button class="btn btn-gold btn-xs" onclick="mmrRollMomentum()" title="Solo Rules: an ultimate Fantastic success can fill a Momentum box">+ Momentum</button>`;
@@ -502,6 +733,7 @@ function mmrEdgeReroll(i) {
   mmrScore(d);
   // A line of its own on the table's feed, named so nobody reads it as a second roll.
   d.skill = (d.label || 'd616') + ' (edge)';
+  mmrRollRelog(d);
   sysRollUpdate();
 }
 function mmrEdgeSkip() {
@@ -518,26 +750,65 @@ function mmrKarmaEdge() {
   d.edges = (d.edges || 0) + 1;
   save(); sysRefreshRoll();
 }
+// A successful recovery goes onto the pool it was rolled for, once, up to the maximum.
+function mmrRollRecover() {
+  const d = mmrLiveRoll();
+  if (!d || !d.rec || !d.success || d.recDone || d.edges > 0 || !mmrIsHeroRoll()) return;
+  const k = String(d.rec.pool).toLowerCase();
+  if (!mmrPoolWrite(k, mmrPoolNow(S.char, k) + d.rec.amount)) return;
+  d.recDone = true;
+  mmrPoolChanged();
+}
+// What the power costs comes off Focus, once, and never to below 1.
+function mmrRollPay() {
+  const d = mmrLiveRoll();
+  if (!d || !d.cost || d.costPaid || !mmrIsHeroRoll()) return;
+  if (mmrPoolNow(S.char, 'focus') - d.cost.n < 1) return;
+  if (!mmrPoolWrite('focus', mmrPoolNow(S.char, 'focus') - d.cost.n)) return;
+  d.costPaid = true;
+  mmrPoolChanged();
+}
 function mmrRollMomentum() {
   const d = mmrLiveRoll(), s = mmrSoloGauge();
   if (!d || !d.ultimate || d.momentum || !s) return;
   const full = s.g.m + s.g.p + 1 >= s.g.size;
-  S.notes.splice(logIssueEnd(s.bi), 0, { type: 'gauge', side: 'm', emoji: '⚡',
+  const mark = { type: 'gauge', side: 'm', emoji: '⚡',
     title: 'Momentum' + (full ? ' — the gauge is full' : ''),
-    body: 'An ultimate Fantastic success: ' + (d.label || 'd616') + '.', date: logToday() });
+    body: 'An ultimate Fantastic success: ' + (d.label || 'd616') + '.', date: logToday() };
+  S.notes.splice(logIssueEnd(s.bi), 0, mark);
+  if (typeof logNoteAdded === 'function') logNoteAdded(mark);
   d.momentum = true;
   save(); sysRefreshRoll();
 }
 // Rolls stay out of the log unless one is worth keeping.
+function mmrRollLogTitle(d) { return (d.label || 'd616') + ': ' + d.total + (d.degree ? ' — ' + d.degree.name : ''); }
+// The entry the live roll was logged as, kept by reference and not on the roll: the roll
+// is saved, and an entry inside it would be saved twice.
+let _mmrLogged = null;
 function mmrRollLog() {
   const d = mmrLiveRoll();
   if (!d || d.logged) return;
   S.notes = S.notes || [];
-  S.notes.push({ type: 'supplemental', emoji: '🎲',
-    title: (d.label || 'd616') + ': ' + d.total + (d.degree ? ' — ' + d.degree.name : ''),
-    body: mmrRollText(d), date: (typeof logToday === 'function') ? logToday() : '' });
+  const note = { type: 'supplemental', emoji: '🎲', title: mmrRollLogTitle(d),
+    body: mmrRollText(d), date: (typeof logToday === 'function') ? logToday() : '' };
+  S.notes.push(note);
+  if (typeof logNoteAdded === 'function') logNoteAdded(note);
+  _mmrLogged = note;
   d.logged = true;
   save(); sysRefreshRoll();
+}
+// A logged roll that is then rerolled: the entry says what the roll came to, so it is
+// rewritten. When the entry cannot be found any more (deleted, or the page was reloaded),
+// the roll simply becomes loggable again.
+function mmrRollRelog(d) {
+  if (!d || !d.logged) return;
+  const was = _mmrLogged;
+  const note = was ? (S.notes || []).filter(n => n === was || (was.id && n && n.id === was.id))[0] : null;
+  if (!note) { d.logged = false; _mmrLogged = null; return; }
+  note.title = mmrRollLogTitle(d);
+  note.body = mmrRollText(d);
+  _mmrLogged = note;
+  if (typeof logNoteChanged === 'function') logNoteChanged(note, { title: note.title, body: note.body });
 }
 
 // ─── the sheet's die buttons ─────────────────────────────────────────────────

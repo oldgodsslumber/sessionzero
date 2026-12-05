@@ -578,6 +578,22 @@
       };
     }
 
+    // The same for the entries nobody types into the entry form: a logged roll, an Issue
+    // break, a gauge mark (core/log.js logNoteAdded and friends). No id is made up here:
+    // the pushed key becomes the id, and the echo replaces the local copy, so there is
+    // one of it. Without this they were never sent, and the next note from anybody
+    // erased them.
+    window.mpNoteAdded=function(note){
+      if(!inShared||!note||note.id)return;
+      MP.appendNote(note).then(function(k){if(k)note.id=k;}).catch(_err);
+    };
+    window.mpNoteChanged=function(note,patch){
+      if(inShared&&note&&note.id)MP.updateNote(note.id,patch).catch(_err);
+    };
+    window.mpNoteRemoved=function(note){
+      if(inShared&&note&&note.id)MP.deleteNote(note.id).catch(_err);
+    };
+
     // The wiki editor is where GM secrets are entered — gate it in the DOM.
     const origLoreEd=window.renderLoreEditor;
     if(typeof origLoreEd==='function'){

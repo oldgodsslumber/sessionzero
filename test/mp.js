@@ -310,6 +310,17 @@ const CHAR = n => ({
   await gm.eval('MP.appendNote({type:"scene",title:"The docks",body:"They found the crate."})');
   await settle();
   check('notes sync to the player', () => pl.eval('JSON.stringify(S.notes)').includes('The docks'));
+  // An entry written outside the entry form (a logged roll, an Issue break, a gauge mark)
+  // was never sent, and the next note from anybody erased it.
+  await pl.eval("(function(){var n={type:'supplemental',title:'Logged roll',body:'x'};S.notes.push(n);logNoteAdded(n);})()");
+  await settle();
+  await gm.eval('MP.appendNote({type:"scene",title:"After the roll",body:"y"})');
+  await settle();
+  check('an entry written outside the entry form reaches the table, once, and survives the next note', () => {
+    const count = s => (s.match(/Logged roll/g) || []).length;
+    const g = gm.eval('JSON.stringify(S.notes)'), p = pl.eval('JSON.stringify(S.notes)');
+    return (count(g) === 1 && count(p) === 1 && p.includes('After the roll')) || g + ' / ' + p;
+  });
 
   // ═══ THE ITEM CATALOGUE ═══
   // What the GM builds, the players can hold. The catalogue lives on the

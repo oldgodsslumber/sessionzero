@@ -270,8 +270,12 @@ function popEl() {
   return el;
 }
 
-function popOpen(html, anchor) {
+// onClose runs once, before the panel is emptied, however it is closed: the ×, a tap
+// outside, Escape. The roller uses it to hand an unfinished roll to the sheet's bar.
+let _popOnClose = null;
+function popOpen(html, anchor, onClose) {
   const el = popEl();
+  _popOnClose = (typeof onClose === 'function') ? onClose : null;
   el.innerHTML = '<button class="roll-pop-x" onclick="popClose()" title="Close">×</button>' + html;
   el.classList.add('open');
   popPosition(el, anchor);
@@ -282,6 +286,9 @@ function popOpen(html, anchor) {
 function popClose() {
   const el = document.getElementById('shell-pop');
   if (!el) return;
+  const fn = _popOnClose;
+  _popOnClose = null;
+  if (fn && el.classList.contains('open')) { try { fn(el); } catch (e) {} }
   el.classList.remove('open');
   el.innerHTML = '';
 }

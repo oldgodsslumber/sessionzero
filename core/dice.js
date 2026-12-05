@@ -63,11 +63,15 @@ function rollBarHTML(id,opts){
 // fills a container that lives outside it — a .roller-page is a flex row with
 // the sheet on the left and this on the right.
 function renderRollSidebar(hostId,instId){
-  const el=document.getElementById(hostId||'hero-dice-sidebar');if(!el)return;
+  const el=document.getElementById(hostId||'hero-dice-sidebar');if(!el){rollerSync();return;}
   const m=rollSurfaces();
+  const res=document.getElementById((instId||'ss')+'-result');
+  const had=!!(m==='sys'&&res&&res.innerHTML.trim());
   el.innerHTML=m==='sys'?rollerHTML(instId||'ss',{compact:true})
              :m==='fate'?buildDicePanel():'';
+  if(had)sysRenderRollInto((instId||'ss')+'-result',false);
   markRollSurfaces();
+  rollerSync();
 }
 
 // core/shell.css hides the Dice tab below 700px *on the grounds that the hero
@@ -294,7 +298,22 @@ function rollerPick(id){
 // The pack's own fields follow what was picked: an attack offers the defense it is
 // rolled against, a power arrives with the edge its text gives it.
 function rollerPicked(id,e){
+  const w=document.querySelector('[data-roller="'+id+'"]');
+  if(w)w.setAttribute('data-picked','1');
   if(SYS&&SYS.dice&&typeof SYS.dice.onPick==='function'){try{SYS.dice.onPick(id,e||null);}catch(x){}}
+}
+// A form drawn with something already loaded shows it selected, but what PICKING it
+// sets (the edge a power grants, a fixed target number, the hero's own weapon) is the
+// pack's to apply. Without this the same attack rolled differently from the popover and
+// from the Dice tab. Once per drawn form, so nothing typed since is overwritten.
+function rollerSync(){
+  if(!_rollLoaded||rollSurfaces()!=='sys')return;
+  const e=rollFind(_rollLoaded);
+  if(!e)return;
+  rollerLive().forEach(function(w){
+    if(w.getAttribute('data-picked'))return;
+    rollerPicked(w.getAttribute('data-roller'),e);
+  });
 }
 
 function rollerLabel(id){
@@ -344,6 +363,10 @@ function sysDoRollFrom(id){
   });
   const target=(wrap&&wrap.getAttribute('data-result'))||(id+'-result');
   sysRenderRollInto(target,!!(wrap&&wrap.getAttribute('data-toast')));
+  // Any other instance still showing the roll before this one now shows this one: its
+  // buttons act on the live roll, so a card left behind would spend Karma on, or log, a
+  // roll it is not showing.
+  sysRefreshRoll();
   return S.dice;
 }
 
@@ -386,7 +409,7 @@ function rollPopOpen(refOrName,anchor){
   if(rollSurfaces()!=='sys')return;
   const e=rollFind(refOrName);
   _rollLoaded=e?e.ref:'';
-  popOpen(rollerHTML('sp',{compact:true,title:e?e.name:lexU('roll')}),anchor);
+  popOpen(rollerHTML('sp',{compact:true,title:e?e.name:lexU('roll')}),anchor,rollPopClosed);
   rollerLabel('sp');
   const kindSel=document.getElementById('sp-kind');
   const statKind=SYS&&SYS.dice&&SYS.dice.statKind;
@@ -394,6 +417,18 @@ function rollPopOpen(refOrName,anchor){
   rollerPicked('sp',e);
 }
 function rollPopClose(){popClose();}
+// A pack whose result has something to press (an edge to spend, a recovery to add) cannot
+// have it vanish with the popover: on a phone the popover is the only place it was. It
+// goes to the sheet's sticky answer, which has a Dismiss of its own.
+function rollPopClosed(){
+  if(!(SYS&&SYS.dice&&typeof SYS.dice.resultHTML==='function'))return;
+  const res=document.getElementById('sp-result');
+  if(!res||!res.innerHTML.trim())return;
+  rollerLive().forEach(function(w){
+    if(w.getAttribute('data-roller')==='sp'||!w.getAttribute('data-toast'))return;
+    sysRenderRollInto(w.getAttribute('data-result'),true);
+  });
+}
 
 function sysRollResultHTML(d){
   const dice=d.dice.map(function(v){
@@ -480,7 +515,7 @@ function sysDiceHTML(){
 function renderDice(){
   const el=document.getElementById('dice-content');
   const m=rollSurfaces();
-  if(m==='sys'){el.innerHTML=sysDiceHTML();sysRenderRoll();return;}
+  if(m==='sys'){el.innerHTML=sysDiceHTML();sysRenderRoll();rollerSync();return;}
   // A block pack with no dice contract gets a straight answer rather than
   // another game's roller, which would throw on the first Fate constant.
   if(m==='none'){

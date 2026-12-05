@@ -48,15 +48,22 @@ function renderNotes(){
   el.innerHTML=h;
 }
 
+// An entry written by something other than the entry form. In a shared game the
+// multiplayer layer (core/app-mp.js) defines the mp* hooks and sends it to the table.
+function logNoteAdded(n){if(typeof mpNoteAdded==='function')mpNoteAdded(n);return n;}
+function logNoteChanged(n,patch){if(typeof mpNoteChanged==='function')mpNoteChanged(n,patch);}
+function logNoteRemoved(n){if(typeof mpNoteRemoved==='function')mpNoteRemoved(n);}
+
 // Issue breaks
 function addIssueBreak(){
   if(logSoloCfg())return showIssueForm(-1);
   const n=S.notes.filter(e=>e.type==='issue_break').length+1;
   const val=prompt(lexU('logBreak')+' label:',lexU('logBreak')+' '+n);if(!val||!val.trim())return;
-  S.notes.push({type:'issue_break',title:val.trim()});
+  const brk={type:'issue_break',title:val.trim()};
+  S.notes.push(brk);logNoteAdded(brk);
   save();renderNotes();showAddEntry();
 }
-function editIssue(i){const e=S.notes[i];if(!e)return;if(logSoloCfg())return showIssueForm(i);const v=prompt(lexU('logBreak')+' label:',e.title||lexU('logBreak'));if(v&&v.trim()){e.title=v.trim();save();renderNotes();}}
+function editIssue(i){const e=S.notes[i];if(!e)return;if(logSoloCfg())return showIssueForm(i);const v=prompt(lexU('logBreak')+' label:',e.title||lexU('logBreak'));if(v&&v.trim()){e.title=v.trim();logNoteChanged(e,{title:e.title});save();renderNotes();}}
 
 function logToday(){const now=new Date();return now.getFullYear()+'.'+String(now.getMonth()+1).padStart(2,'0')+'.'+String(now.getDate()).padStart(2,'0');}
 
@@ -126,8 +133,9 @@ function issueMark(bi,side){
   const m=side==='p'?'p':'m';
   const after=m==='m'?{m:g.m+1,p:g.p}:{m:g.m,p:g.p+1};
   const full=after.m+after.p>=g.size;
-  S.notes.splice(logIssueEnd(bi),0,{type:'gauge',side:m,emoji:m==='m'?'⚡':'⚠️',
-    title:(m==='m'?'Momentum':'Pressure')+(full?' — the gauge is full':''),body:why,date:logToday()});
+  const mark={type:'gauge',side:m,emoji:m==='m'?'⚡':'⚠️',
+    title:(m==='m'?'Momentum':'Pressure')+(full?' — the gauge is full':''),body:why,date:logToday()};
+  S.notes.splice(logIssueEnd(bi),0,mark);logNoteAdded(mark);
   save();renderNotes();
 }
 // Tapping a filled box takes back that side's last mark, entry and all.
@@ -137,7 +145,7 @@ function issueUnmark(bi,side){
     const e=n[k];
     if(e&&e.type==='gauge'&&(e.side==='p'?'p':'m')===side){
       if(e.body&&!confirm('Clear this '+(side==='m'?'Momentum':'Pressure')+' mark and its log entry?\n\n'+e.body))return;
-      n.splice(k,1);save();renderNotes();return;
+      n.splice(k,1);logNoteRemoved(e);save();renderNotes();return;
     }
   }
 }
@@ -175,7 +183,8 @@ function saveIssueForm(i){
     let had=0;const end=logIssueEnd(i);for(let k=i+1;k<end;k++)if(S.notes[k].type==='gauge')had++;
     if(size>0&&had>size)return err('This '+lexL('logBreak')+' already has '+had+' marks; the gauge needs at least that many boxes.');
     e.title=title;e.mode=mode;e.gaugeSize=size;
-  } else S.notes.push({type:'issue_break',title:title,mode:mode,gaugeSize:size});
+    logNoteChanged(e,{title:title,mode:mode,gaugeSize:size});
+  } else {const brk={type:'issue_break',title:title,mode:mode,gaugeSize:size};S.notes.push(brk);logNoteAdded(brk);}
   save();renderNotes();
 }
 

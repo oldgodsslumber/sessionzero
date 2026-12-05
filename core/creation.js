@@ -135,7 +135,12 @@ function renderSysSheet(){
   // to roll at all. See DEBRIEF.md.
   if(!barFirst){h+=rollToastHTML();h+=rollBarHTML();}
   h+=`<div id="sys-blocks"></div>`;
+  // The Edit switch and a change of suit repaint the sheet. A roll answered in the sticky
+  // toast, with an edge still to spend, must not go with it.
+  const toastWas=document.getElementById('quick-roll-toast');
+  const hadToast=!!(toastWas&&toastWas.innerHTML.trim());
   el.innerHTML=h;
+  if(hadToast&&typeof sysRenderRollInto==='function')sysRenderRollInto('quick-roll-toast',true);
   renderBlockSheet(ch,'sys-blocks');
   renderRollSidebar();
 }
