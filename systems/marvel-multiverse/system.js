@@ -135,6 +135,8 @@ registerSystem({
   // character out of the book into one 2,000-word paragraph. A pack that can set
   // its own prose for paper says so here.
   sheetPrint: mmrSheetPrintHTML,
+  sheetPrintRules: mmrSheetPrintRules,
+  sheetPrintRulesLabel: 'Powers, traits & tags only',
   // A Marvel sheet is mostly rules text: it prints landscape unless the player says otherwise.
   sheetPrintLandscape: true,
 

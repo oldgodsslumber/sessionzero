@@ -597,6 +597,34 @@ function check(name, fn) {
     if (/Unnamed|No Hero yet/.test(r)) return 'still the blank sheet';
     return /Teammate Hero/.test(r) || r.slice(0, 160);
   });
+  check('[print] a hero can print as powers, traits and tags alone, with each rule written out', () => {
+    const r = ev("(function(){var keep=_prSel.slice();var out={};try{"
+      + "var cats=prCatalog();out.hero=cats.filter(function(c){return c.key==='hero'})[0].dens.join();"
+      + "out.label=prDensLabel('rules');_prSel=[{k:'hero',id:'@self',d:'rules'}];out.body=prBuildBody();"
+      + "var e=mmrEffective(S.char);out.traits=e.traits.length;out.tags=e.tags.length;out.powers=e.powers.length;out.one=mmrPowerRule(e.powers[0].name).name;"
+      + "_prSel=[{k:'hero',id:'@self',d:'full'}];out.full=prBuildBody();"
+      + "}finally{_prSel=keep;}return out;})()");
+    if (!/rules/.test(r.hero)) return 'not offered for the hero: ' + r.hero;
+    if (!/Powers, traits/.test(r.label)) return 'label ' + r.label;
+    const b = r.body;
+    if (!/class="pg pr-sheet"/.test(b) || !/class="pr-cols"/.test(b)) return 'not a sheet page of columns';
+    if (/pr-top|pr-band|pr-vband|pr-bg|pr-note|pr-id"/.test(b)) return 'the stat block came along';
+    if (/>History<|>Personality<|>Origin<|From later books/.test(b)) return 'more than powers, traits and tags';
+    if (!r.powers || !r.traits || !r.tags) return 'this hero cannot test it: ' + [r.powers, r.traits, r.tags].join();
+    for (const t of ['Powers', 'Traits', 'Tags', r.one]) if (b.indexOf('>' + t + '<') < 0) return 'missing ' + t;
+    // every entry carries its rule, which is the point of the page
+    const entries = (b.match(/<div class="pr-blk">/g) || []).length, withText = (b.match(/<div class="pr-sub">[^<]{20,}/g) || []).length;
+    if (entries < r.traits + r.tags + r.powers) return 'too few entries: ' + entries;
+    if (withText < entries - 4) return 'entries without their rule: ' + (entries - withText);
+    // and the full sheet is what it was: the split of the builder lost nothing
+    for (const t of ['pr-top', '>Origin<', '>' + r.one + '<', 'class="pr-cols"']) if (r.full.indexOf(t) < 0) return 'the full sheet lost ' + t;
+    return true;
+  });
+  check("[print] the rules-only page is not offered for a teammate's row, which holds names and no particulars", () => {
+    const r = ev("(function(){var row=Object.assign(mmrHeroRow(S.char),{id:'t-mate2',heroId:'t-mate2-h',fromHero:true,remoteOwner:'u2',name:'Teammate'});"
+      + "S.npcs.push(row);try{var c=prCatalog().filter(function(c){return c.key==='player'})[0];return c?c.dens.join():'none';}finally{S.npcs.splice(S.npcs.indexOf(row),1);}})()");
+    return (r !== 'none' && !/rules/.test(r)) || r;
+  });
   check('[print] the document is signed with this game, not another', () => {
     const name = ev('prGameName()');
     if (name !== 'Marvel Multiverse') return 'signed ' + name;

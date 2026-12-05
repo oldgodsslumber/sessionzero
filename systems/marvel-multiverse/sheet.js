@@ -1032,10 +1032,27 @@ function mmrNpcRulesBody(n) {
 function mmrSheetPrintHTML(ch) {
   return mmrInBook(mmrBookKey(null, ch), () => mmrSheetPrintBody(ch));
 }
-function mmrSheetPrintBody(ch) {
+// The rules alone: every power, trait and tag the character has, with what each one
+// does, and nothing else. The books' printed characters (the starter set's most of all)
+// give the names and leave the rules in another chapter, so a player spends the session
+// looking things up. This is the page that ends that.
+function mmrSheetPrintRules(ch) {
+  return mmrInBook(mmrBookKey(null, ch), () => {
+    const html = mmrSheetPrintBody(ch, true);
+    if (!html) return null;
+    const lo = mmrLoadoutName(ch);
+    return { html: html, kicker: 'Powers, traits & tags' + (lo ? ' · ' + lo : '') };
+  });
+}
+// `only`: the rules alone (above), returned as the entries without the page around them.
+function mmrSheetPrintBody(ch, only) {
   // The effective sheet, so the page you carry to the table is the armor you have on.
   const p = mmrEffective(ch);
   if (!p) return '';
+  if (only) return mmrSheetPrintEntries(ch, p, true);
+  return mmrSheetPrintTop(ch, p) + '<div class="pr-cols">' + mmrSheetPrintEntries(ch, p, false) + '</div>';
+}
+function mmrSheetPrintTop(ch, p) {
   const lo = mmrLoadoutName(ch);
   const E = (typeof prE === 'function') ? prE : (s => esc(String(s)));
   const blk = (title, body, wide) => body
@@ -1078,7 +1095,11 @@ function mmrSheetPrintBody(ch) {
   const bg = [['Real name', p.realName], ['Origin', p.origin], ['Occupation', p.occupation],
     ['Size', p.size], ['Teams', p.teams], ['Base', p.base]].filter(r => r[1]);
   if (bg.length) h += '<div class="pr-bg">' + bg.map(r => `<div><span class="pr-id-l">${E(r[0])}</span>${E(String(r[1]))}</div>`).join('') + '</div>';
-  h += '<div class="pr-cols">';
+  return h;
+}
+function mmrSheetPrintEntries(ch, p, only) {
+  const E = (typeof prE === 'function') ? prE : (s => esc(String(s)));
+  let h = '';
 
   // Each entry is its own .pr-blk, flowing through the two columns the print
   // stylesheet already sets. Wrapping Powers in ONE block instead made it span the
@@ -1118,10 +1139,13 @@ function mmrSheetPrintBody(ch) {
     if (it.restrictions && it.restrictions.length) h += head('Restrictions') + defs(it.restrictions, mmrItemRule);
     if (it.traits && it.traits.length) h += head('Traits') + defs(it.traits, mmrTraitRule);
     if (it.tags && it.tags.length) h += head('Tags') + defs(it.tags, mmrTagRule);
-    if (it.note) h += entry('Note', '', '', it.note);
+    if (it.note && !only) h += entry('Note', '', '', it.note);
   });
   if (p.traits && p.traits.length) h += head('Traits') + defs(p.traits, mmrTraitRule);
   if (p.tags && p.tags.length) h += head('Tags') + defs(p.tags, mmrTagRule);
+  // The rules alone stop here. An origin is a tag and a trait already listed above; the
+  // rest is who the character is, not what they can do.
+  if (only) return h.replace(/((?:<div class="pr-blk-t">[^<]*<\/div>)+)<div class="pr-blk">/g, '<div class="pr-blk">$1');
   const origins = mmrOriginParts(p.origin);
   if (origins.length) h += head(origins.length > 1 ? 'Origins' : 'Origin') + defs(origins, mmrOriginRule);
   if ((p.vehicles || []).length && typeof mmrRide === 'function') {
@@ -1139,6 +1163,5 @@ function mmrSheetPrintBody(ch) {
   // A heading belongs with what it heads. Columns do not honour break-after:avoid, so a
   // heading (or two: "Powers", then the set) moves inside the unbreakable block of its
   // first entry, and can no longer end a column with its entry at the top of the next.
-  h = h.replace(/((?:<div class="pr-blk-t">[^<]*<\/div>)+)<div class="pr-blk">/g, '<div class="pr-blk">$1');
-  return h + '</div>';
+  return h.replace(/((?:<div class="pr-blk-t">[^<]*<\/div>)+)<div class="pr-blk">/g, '<div class="pr-blk">$1');
 }

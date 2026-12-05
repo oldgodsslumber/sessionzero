@@ -405,7 +405,14 @@ function printCharSheet(){
 // Density decides the layout class, and consecutive items sharing a layout are
 // packed onto shared pages (2 halves, 4 cards, 8 strips) without losing order.
 
-const PR_DENS={full:{label:'Full page',per:1},half:{label:'Half page',per:2},card:{label:'Quarter card',per:4},strip:{label:'Stat strip',per:8},flow:{label:'Flowed text',per:1},table:{label:'Table',per:1}};
+const PR_DENS={full:{label:'Full page',per:1},half:{label:'Half page',per:2},card:{label:'Quarter card',per:4},strip:{label:'Stat strip',per:8},flow:{label:'Flowed text',per:1},table:{label:'Table',per:1},
+  // The rules a character uses, written out, and nothing else: a pack that can set that
+  // (SYS.sheetPrintRules) names it too (SYS.sheetPrintRulesLabel).
+  rules:{label:'Rules reference',per:1}};
+function prDensLabel(d){
+  if(d==='rules'&&typeof SYS!=='undefined'&&SYS&&SYS.sheetPrintRulesLabel)return SYS.sheetPrintRulesLabel;
+  return PR_DENS[d]?PR_DENS[d].label:d;
+}
 let _prSel=null,_prOpts=null,_prDragFrom=null;
 
 function prLoadPrefs(){
@@ -437,13 +444,16 @@ function prCatalog(){
   const cats=[],np=S.npcs||[];
   const mine=n=>!n.fromHero;
   const heroDens=['full','half','card'];
-  if(S.char)cats.push({key:'hero',label:lexU('hero'),hint:'The '+lex('hero')+' in this save file',dens:heroDens,def:'full',
+  // A hero the save holds can also print as its rules alone. A teammate's cannot: what
+  // arrives of theirs is a roster row, with the names and none of the particulars.
+  const ownDens=(typeof SYS!=='undefined'&&SYS&&typeof SYS.sheetPrintRules==='function')?heroDens.concat(['rules']):heroDens;
+  if(S.char)cats.push({key:'hero',label:lexU('hero'),hint:'The '+lex('hero')+' in this save file',dens:ownDens,def:'full',
     // sysCharName reads whichever identity field the pack declares, so a
     // crawler stops printing as "Unnamed Hero".
     items:[{id:'@self',name:(typeof sysCharName==='function'&&sysCharName(S.char))||S.char.costumedName||('Unnamed '+(typeof lexU==='function'?lexU('hero'):'Hero')),sub:S.char.civilianName||''}]});
   // Heroes parked in other save slots bound to the same universe
   const others=(S.universeId?listSaves(S.universeId):listSaves()).filter(s=>s.started&&s.id!==currentSaveId);
-  if(others.length)cats.push({key:'slot',label:'Other '+lex('heroes'),hint:'Other save files in this '+lex('universe'),dens:heroDens,def:'full',
+  if(others.length)cats.push({key:'slot',label:'Other '+lex('heroes'),hint:'Other save files in this '+lex('universe'),dens:ownDens,def:'full',
     items:others.map(s=>({id:s.id,name:s.name||('Unnamed '+lexU('hero')),sub:s.civilianName||''}))});
   // Multiplayer: teammates' heroes mirrored into the roster.
   // Every pack now mirrors its own heroes into the universe roster too, so a
@@ -539,7 +549,7 @@ function prPageCount(){prLoadPrefs();const runs=prRuns();let n=_prOpts.contents?
   return n;}
 function prRuns(){prLoadPrefs();const runs=[];
   _prSel.forEach(s=>{const last=runs[runs.length-1];
-    if(last&&last.d===s.d&&s.d!=='full'&&s.d!=='flow'&&s.d!=='table')last.items.push(s);
+    if(last&&last.d===s.d&&s.d!=='full'&&s.d!=='flow'&&s.d!=='table'&&s.d!=='rules')last.items.push(s);
     else runs.push({d:s.d,items:[s]});});
   return runs;}
 
@@ -577,7 +587,7 @@ function renderPrintCentre(){
       h+=`</div></label>`;
       if(on&&c.dens.length>1){
         h+=`<select onchange="prSetDens('${c.key}','${it.id}',this.value)" style="flex:0 0 auto;font-size:11px;padding:3px 5px">`;
-        c.dens.forEach(d=>{h+=`<option value="${d}" ${_prSel[si].d===d?'selected':''}>${PR_DENS[d].label}</option>`;});
+        c.dens.forEach(d=>{h+=`<option value="${d}" ${_prSel[si].d===d?'selected':''}>${esc(prDensLabel(d))}</option>`;});
         h+=`</select>`;
       }
       h+=`</div>`;
@@ -593,7 +603,7 @@ function renderPrintCentre(){
   _prSel.forEach((s,i)=>{
     const nm=prItemName(cats,s)||'—';
     h+=`<div class="pr-row" draggable="true" ondragstart="prDS(event,${i})" ondragend="this.style.opacity=''" ondragover="prDO(event)" ondragleave="prDL(event)" ondrop="prDD(event,${i})">`;
-    h+=`<span class="pr-grip">⋮⋮</span><div style="flex:1;min-width:0"><div class="fw-700" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nm)}</div><div style="font-size:10px;color:var(--muted)">${PR_DENS[s.d]?PR_DENS[s.d].label:s.d}</div></div>`;
+    h+=`<span class="pr-grip">⋮⋮</span><div style="flex:1;min-width:0"><div class="fw-700" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nm)}</div><div style="font-size:10px;color:var(--muted)">${esc(prDensLabel(s.d))}</div></div>`;
     h+=`<button class="btn btn-secondary btn-xs" onclick="prMove(${i},-1)" ${i===0?'disabled':''}>↑</button><button class="btn btn-secondary btn-xs" onclick="prMove(${i},1)" ${i===_prSel.length-1?'disabled':''}>↓</button><button class="btn btn-danger btn-xs" onclick="prRemove(${i})">✕</button></div>`;
   });
   h+=`</div>`;
@@ -1241,6 +1251,19 @@ function prBuildBody(){
         else{buf.push(html);if(buf.length===2){out+=`<section class="pg">${buf.join('')}</section>`;buf=[];}}
       });
       if(buf.length)out+=`<section class="pg">${buf.join('')}</section>`;
+      return;
+    }
+    if(d==='rules'){
+      // Powers, traits and tags with their rules written out, and nothing else: the page
+      // to hand a player whose printed character names its powers and stops there.
+      run.items.forEach(s=>{
+        const r=prResolveChar(s);if(!r||typeof SYS.sheetPrintRules!=='function')return;
+        let got=null;
+        try{got=SYS.sheetPrintRules(r.ch);}catch(e){got=null;}
+        if(!got||!got.html)return;
+        const title=(typeof sysCharName==='function'&&sysCharName(r.ch))||'Sheet';
+        out+=prPage(title,String(got.kicker||prDensLabel('rules')).toUpperCase(),'<div class="pr-cols">'+got.html+'</div>','pr-sheet');
+        noteTOC('Rules',title);});
       return;
     }
     if(d==='card'){
