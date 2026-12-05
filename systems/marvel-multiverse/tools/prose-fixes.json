@@ -37,6 +37,11 @@
     "rebranded",
     "fanboy", "newuniversal", "superintelligence", "timeframe", "scienceer", "scienceers", "reboards", "bucketload", "outthinking", "royale"
   ],
+  "powerFixes": [
+    ["Banging Heads", "On a Fantastic success, each success, each enemy is also knocked prone. knocked prone.", "On a Fantastic success, each enemy is also knocked prone."],
+    ["Focused Strike", "for every 2 points of character s Melee damage bonus for every 2 points of Focus", "for every 2 points of Focus"],
+    ["Absorption", " Art b y C A F U & Fr a n k D' Ar m at a Outside of that", " Outside of that"]
+  ],
   "fixes": [
     ["hand—to-hand", "hand-to-hand"],
     ["day—to-day", "day-to-day"],

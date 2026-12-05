@@ -518,6 +518,16 @@ const BANNER = `//
 // mmrRuleFor() in sheet.js, never a bare index.
 `;
 
+// The PDF draws some lines twice, or runs an art credit into a paragraph, in ways the
+// de-duplication does not catch. Each is corrected by name in prose-fixes.json "powerFixes"
+// ([power, printed, corrected]) and must still be there to correct: a fix that no longer
+// matches means the extraction changed, and is an error rather than a silent no-op.
+(rawFixes.powerFixes || []).forEach(([name, from, to]) => {
+  const row = powers[name];
+  if (!row || String(row.effect).split(from).length !== 2) throw new Error('powerFixes: nothing to correct in ' + name);
+  row.effect = row.effect.split(from).join(to);
+});
+
 const powersFile = `// systems/marvel-multiverse/powers.js - what a power DOES. ${Object.keys(powers).length} of them.
 ${BANNER}`
   + emit('MMR_POWER_RULES', powers,
