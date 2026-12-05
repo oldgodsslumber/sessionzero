@@ -277,6 +277,15 @@ body.land>.pg.pr-sheet .pr-cols{column-gap:22px}
 .pr-fc{flex:1 1 0;min-width:0}
 .pr-keep{margin:0}
 body.land>.pg.pr-sheet .pr-fl{gap:22px}
+/* The top of a landscape sheet, set inside the left column. */
+body.land>.pg.pr-sheet .pr-fc .pr-top{display:block;margin-bottom:0}
+body.land>.pg.pr-sheet .pr-fc .pr-top .pr-band{margin-bottom:5pt;gap:3pt}
+body.land>.pg.pr-sheet .pr-fc .pr-ab{padding:3pt 3.5pt}
+body.land>.pg.pr-sheet .pr-fc .pr-ab-r{white-space:nowrap}
+body.land>.pg.pr-sheet .pr-fc .pr-ab-k{font-size:6pt;letter-spacing:.3px}
+body.land>.pg.pr-sheet .pr-fc .pr-ab-n{font-size:9.5pt}
+body.land>.pg.pr-sheet .pr-fc .pr-top .pr-vband{margin-bottom:6pt}
+body.land>.pg.pr-sheet .pr-fc .pr-bg{grid-template-columns:repeat(2,1fr);justify-content:normal;gap:1pt 12pt}
 .pr-cont{font-family:'Oswald',sans-serif;font-size:7pt;font-weight:500;letter-spacing:1px;text-transform:uppercase;
   color:#68786a;border-bottom:.75pt solid #bbb;padding-bottom:3pt;margin-bottom:8pt}
 @media screen{
@@ -1359,7 +1368,14 @@ function pvFlow(){
       newPage();
       [].slice.call(srcPg.childNodes).forEach(function(ch){
         if(ch.nodeType!==1)return;
-        if(!ch.classList.contains('pr-cols')){wide(ch);return;}
+        // On a landscape page the whole page is the two columns: the abilities, Health and
+        // the rest of the top lead the left column instead of lying across both. Only the
+        // name stays across the top, as the page's title. A portrait page is too narrow
+        // for that, so there the top keeps the full width.
+        if(!ch.classList.contains('pr-cols')){
+          if(land&&!ch.classList.contains('pg-h'))item(ch);else wide(ch);
+          return;
+        }
         // A heading with nothing under it yet travels with what follows it.
         var held=[];
         [].slice.call(ch.childNodes).forEach(function(k){
@@ -1374,8 +1390,8 @@ function pvFlow(){
           if(el.classList.contains('pr-wide'))wide(el);else item(el);
         });
         held.forEach(function(x){item(x);});
-        balance();dropEmptyRow();row=null;
       });
+      balance();dropEmptyRow();row=null;
       old.forEach(function(o){if(o.parentNode)o.parentNode.removeChild(o);});
     }catch(e){
       // Anything wrong, and the sheet goes back to how it was built: the browser's own

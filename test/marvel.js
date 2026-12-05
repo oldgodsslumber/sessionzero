@@ -564,6 +564,10 @@ function check(name, fn) {
     const pages = [].slice.call(doc.querySelectorAll('body>.pg.pv-flowed'));
     if (pages.length < 2) return 'pages ' + pages.length;
     if (doc.querySelector('.pr-cols')) return 'a multi-column box is left';
+    // Landscape: the whole page is the two columns, so the abilities lead the left one
+    // and only the name lies across the top.
+    if (!doc.querySelector('.pr-fc .pr-top')) return 'the top of a landscape sheet is not in a column';
+    if (doc.querySelector('.pr-fc .pg-h')) return 'the title went into a column';
     if (doc.querySelectorAll('body>.pg.pr-sheet:not(.pv-flowed)').length) return 'the unflowed sheet is still there';
     const after = names(doc.body.innerHTML);
     if (after.join('|') !== before.join('|')) return 'entries lost or reordered: ' + before.length + ' -> ' + after.length;
@@ -577,6 +581,7 @@ function check(name, fn) {
     pd.window.pvReflow();
     const again = names(doc.body.innerHTML);
     if (again.join('|') !== before.join('|')) return 'reflowing lost entries: ' + again.length;
+    if (doc.querySelector('.pr-fc .pr-top')) return 'a portrait sheet squeezed its top into a column';
     const tall = [].slice.call(doc.querySelectorAll('body>.pg.pv-flowed')).map(p => fake(p)).filter(h => h > Math.round(10 * 96) - 10);
     return !tall.length || 'a portrait page is over its height';
   });
