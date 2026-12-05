@@ -547,7 +547,7 @@
     // point every pack roll goes through — the three roller surfaces and the
     // HUD's attack cards all end up there — so wrapping it alone catches them
     // all, and catches each roll exactly once.
-    ['doRoll','doSidebarRoll','doMobileRoll','sysRollSkill'].forEach(function(fn){
+    ['doRoll','doSidebarRoll','doMobileRoll','sysRollSkill','sysRollUpdate'].forEach(function(fn){
       const orig=window[fn];
       if(typeof orig!=='function')return;
       window[fn]=function(){

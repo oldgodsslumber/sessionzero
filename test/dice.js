@@ -142,6 +142,12 @@ const PACKS = [
     setup: "S.char.creation=S.char.creation||{};dccFinishCreation(S.char);" +
            "S.char.creation.complete=true;save();renderHero();",
   },
+  // Marvel lists its own entries and draws its own sheet, so the block-row checks are not
+  // its to pass; reaching a roll at both widths, and a roll with a name on it, are.
+  {
+    id: 'marvel', label: 'Marvel Multiverse', entry: 'marvel/index.html', blocks: false,
+    setup: "window.confirm=function(){return true};mmrPlayProfile('spider-man-miles-morales');showTab('hero');renderHero();",
+  },
   {
     id: 'dc', label: 'Daring Comics', entry: 'daring-comics/index.html', blocks: false,
     setup: "S.creation.costumedName='T';S.creation.aspects.concept='a';" +

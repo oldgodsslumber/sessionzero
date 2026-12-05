@@ -111,6 +111,11 @@ function rollRef(kind,blockId,name){return kind+':'+blockId+':'+name;}
 // Everything the character can roll, grouped for the dropdown.
 function rollEntries(){
   const ch=S.char;
+  // A pack whose rollable things do not live in blocks lists them itself: Marvel's
+  // abilities, attacks and powers are read off its own sheet (and the armor worn).
+  if(SYS&&SYS.dice&&typeof SYS.dice.entries==='function'){
+    try{return SYS.dice.entries(ch)||[];}catch(e){return [];}
+  }
   if(!ch||!ch.blocks)return [];
   const out=[];
   // Stats first: a Stat Check adds no Ranks, so rank is 0 and the maths below
@@ -191,8 +196,9 @@ function rollerFormHTML(id,compact){
       opts+='<optgroup label="'+esc(group)+'">';
     }
     opts+='<option value="'+esc(e.ref)+'"'+(e.ref===_rollLoaded?' selected':'')+'>'+
-      esc(e.name)+(e.kind==='stat'?'':' (Rank '+e.rank+')')+
-      (e.statId&&e.kind!=='stat'?' · '+esc(e.statId):'')+'</option>';
+      esc(e.name)+(e.note!==undefined?(e.note?' · '+esc(e.note):'')
+        :((e.kind==='stat'?'':' (Rank '+e.rank+')')+
+          (e.statId&&e.kind!=='stat'?' · '+esc(e.statId):'')))+'</option>';
   });
   if(group)opts+='</optgroup>';
   let h='<div'+row+'>'+
@@ -206,9 +212,15 @@ function rollerFormHTML(id,compact){
       '<select id="'+id+'-kind"'+sz+'>'+kinds.map(function(k){
         return '<option value="'+esc(k.id)+'">'+esc(k.name||k.id)+'</option>';}).join('')+'</select></div>';
   }
-  h+='<div class="form-group" style="flex:1;min-width:0;margin:0"><label>Roll</label>'+
-    '<select id="'+id+'-adv"'+sz+'><option value="0">Straight</option>'+
-    '<option value="1">Advantage</option><option value="-1">Disadvantage</option></select></div></div>';
+  // Straight / Advantage / Disadvantage is a d20 idea. A pack names its own steps
+  // (Marvel: double trouble through double edge) and what the field is called.
+  const advs=d.advOptions||[{v:0,n:'Straight'},{v:1,n:'Advantage'},{v:-1,n:'Disadvantage'}];
+  h+='<div class="form-group" style="flex:1;min-width:0;margin:0"><label>'+esc(d.advLabel||'Roll')+'</label>'+
+    '<select id="'+id+'-adv"'+sz+'>'+advs.map(function(a){
+      return '<option value="'+a.v+'"'+(a.v===0?' selected':'')+'>'+esc(a.n)+'</option>';}).join('')+
+    '</select></div></div>';
+  // Fields only this game has: a target number, whose defense, damage reduction.
+  if(typeof d.formExtra==='function'){try{h+=d.formExtra(id,!!compact)||'';}catch(e){}}
   return h;
 }
 
@@ -229,7 +241,7 @@ function rollerHTML(id,opts){
     (o.bare?'':'<div class="pg-title" style="font-size:'+(big?'26px':'18px')+';margin-bottom:2px">'+
       esc(o.title||lexU('roll'))+'</div>'+
       '<div style="font-size:11px;color:var(--muted);margin-bottom:8px">'+
-      esc(SYS.dice.formula||'')+' + Rank + Stat Mod</div>')+
+      esc(SYS.dice.formulaNote!==undefined?SYS.dice.formulaNote:((SYS.dice.formula||'')+' + Rank + Stat Mod'))+'</div>')+
     rollerFormHTML(id,!!o.compact)+
     '<div class="tac"><button class="roll-btn"'+(o.compact?' style="width:60px;height:60px;font-size:18px"':'')+
     ' onclick="sysDoRollFrom(&#39;'+id+'&#39;)">ROLL</button></div>'+
@@ -277,6 +289,12 @@ function rollerPick(id){
   const statKind=SYS&&SYS.dice&&SYS.dice.statKind;
   if(kindSel&&e&&e.kind==='stat'&&statKind)kindSel.value=statKind;
   rollerLabel(id);
+  rollerPicked(id,e);
+}
+// The pack's own fields follow what was picked: an attack offers the defense it is
+// rolled against, a power arrives with the edge its text gives it.
+function rollerPicked(id,e){
+  if(SYS&&SYS.dice&&typeof SYS.dice.onPick==='function'){try{SYS.dice.onPick(id,e||null);}catch(x){}}
 }
 
 function rollerLabel(id){
@@ -299,11 +317,13 @@ function sysRollSkill(refOrName,opts){
   // A Stat Check adds no Ranks and has its own difficulty. When the caller did
   // not name a kind — an attack card, a popover — the pack's own says so.
   const kind=o.kind||((e&&e.kind==='stat'&&SYS.dice.statKind)?SYS.dice.statKind:undefined);
-  const r=SYS.dice.resolve({rank:e?e.rank:0,statMod:statMod,bonus:mod,
-                            adv:Number(o.adv)||0,kind:kind,floor:S.floor||3});
+  // `entry` and `extra` are for a pack that lists its own entries and draws its own
+  // fields; a resolver that never asked for them does not see a difference.
+  const r=SYS.dice.resolve(Object.assign({rank:e?(e.rank||0):0,statMod:statMod,bonus:mod,
+                            adv:Number(o.adv)||0,kind:kind,floor:S.floor||3,entry:e||null},o.extra||{}));
   // `skill` as well as `label`: the multiplayer roll feed reads S.dice.skill, so
   // without it a pack roll reached the table as a bare number with no name on it.
-  S.dice=Object.assign({},r,{label:e?e.name:'Flat roll',skill:e?e.name:'',
+  S.dice=Object.assign({},r,{label:r.label||(e?e.name:'Flat roll'),skill:r.skill||(e?e.name:''),
                              ref:e?e.ref:'',mod:mod,systemId:SYS.id});
   _rollLoaded=e?e.ref:'';
   save();
@@ -320,6 +340,7 @@ function sysDoRollFrom(id){
     bonus:parseInt((g('mod')||{}).value,10)||0,
     kind:(g('kind')||{}).value||undefined,
     adv:parseInt((g('adv')||{}).value,10)||0,
+    extra:(typeof SYS.dice.readForm==='function')?SYS.dice.readForm(id):undefined,
   });
   const target=(wrap&&wrap.getAttribute('data-result'))||(id+'-result');
   sysRenderRollInto(target,!!(wrap&&wrap.getAttribute('data-toast')));
@@ -339,6 +360,7 @@ function sysRollLoad(refOrName){
     const statKind=SYS&&SYS.dice&&SYS.dice.statKind;
     if(kindSel&&e&&e.kind==='stat'&&statKind)kindSel.value=statKind;
     rollerLabel(id);
+    rollerPicked(id,e);
     const body=document.getElementById(id+'-body');
     if(body)body.classList.add('open');
   });
@@ -349,7 +371,9 @@ function sysLoadRoll(name){return sysRollLoad(name);}
 // The entry point a sheet row uses. On desktop the roller comes to the row; on
 // a phone there is nowhere to put a popover, so the sticky bar opens instead.
 function sysOpenRoller(refOrName,anchor){
-  if(!sysRollerIsDesktop()){sysRollLoad(refOrName);return;}
+  // popAlways: a pack whose sheet is long enough that the bar is a screen away from the
+  // row tapped. The popover is 300px and clamps to the viewport, so it fits a phone.
+  if(!sysRollerIsDesktop()&&!(SYS&&SYS.dice&&SYS.dice.popAlways)){sysRollLoad(refOrName);return;}
   rollPopOpen(refOrName,anchor);
 }
 
@@ -367,6 +391,7 @@ function rollPopOpen(refOrName,anchor){
   const kindSel=document.getElementById('sp-kind');
   const statKind=SYS&&SYS.dice&&SYS.dice.statKind;
   if(kindSel&&e&&e.kind==='stat'&&statKind)kindSel.value=statKind;
+  rollerPicked('sp',e);
 }
 function rollPopClose(){popClose();}
 
@@ -396,8 +421,11 @@ function sysRenderRollInto(elId,toast){
   const area=document.getElementById(elId);if(!area)return;
   const d=S.dice;
   if(!d||!d.dice||d.systemId!==SYS.id){area.innerHTML='';return;}
+  // The stock result highlights the one d20 that counted. A pack with other dice, or
+  // with something to press on the result (Marvel's edge reroll), draws its own.
+  const body=(typeof SYS.dice.resultHTML==='function')?SYS.dice.resultHTML(d,{el:elId,toast:!!toast}):sysRollResultHTML(d);
   area.innerHTML='<div class="card tac"'+(toast?' style="border-color:var(--accent)"':'')+'>'+
-    sysRollResultHTML(d)+
+    body+
     (toast?'<div style="margin-top:6px"><button class="btn btn-xs btn-secondary" '+
       'onclick="clearRollToast()">Dismiss</button></div>':'')+'</div>';
 }
@@ -415,6 +443,25 @@ function sysRenderRollAll(){
     sysRenderRollInto(w.getAttribute('data-result')||(id+'-result'),
                       !!w.getAttribute('data-toast'));
   });
+}
+
+// A roll that changes after it is made (an edge reroll, a point of Karma spent on it).
+// Redraw it wherever it is showing, and nowhere it is not: an instance whose result
+// area is empty did not make this roll and was dismissed or never asked.
+function sysRefreshRoll(){
+  rollerLive().forEach(function(w){
+    const id=w.getAttribute('data-roller');
+    const elId=w.getAttribute('data-result')||(id+'-result');
+    const el=document.getElementById(elId);
+    if(el&&el.innerHTML.trim())sysRenderRollInto(elId,!!w.getAttribute('data-toast'));
+  });
+}
+// The same, for a change the table should hear about: the multiplayer feed wraps this
+// beside sysRollSkill, so a reroll reaches the table as a line of its own.
+function sysRollUpdate(){
+  save();
+  sysRefreshRoll();
+  return S.dice;
 }
 
 // Surface 1 — the Dice tab.

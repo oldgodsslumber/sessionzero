@@ -174,8 +174,10 @@ a surprising number**, because the OCR is a witness and not the book.
   weapons (p. 34). Weapon table on p. 34.
 - **Karma.** Heroic tag only, equal to Rank, resets on a full night's sleep. Spend after a
   roll for an edge, or to give an attacker trouble; at most 1 per check. Karma recovery:
-  Resilience or Vigilance vs TN 10, gain **the dice total × Rank**, not the Marvel die
-  (Black Panther, p. 36: 2-M-5 is 13 × 4 = 52), doubled on Fantastic.
+  spend a point, Resilience or Vigilance vs TN 10, gain **the Marvel die × Rank, plus the
+  ability**, doubled on Fantastic (Black Panther, p. 36: 2-M-5 beats 10, 6 × 4 + 3 = 27,
+  doubled to 54). Corrected 2026-12-04 against the full-book transcription; this line used
+  to say "dice total × Rank", which was a misreading of the example.
 - **Holding back:** a Heroic attacker leaves a target 1 away from dying or shattered unless
   the player says otherwise, and weaponless attacks are nonlethal by default (pp. 34, 36).
 - **Fantastic initiative earns a bonus round**; ties break on Fantastic, then modifier,
@@ -738,7 +740,8 @@ that matters most.
   toward one set, the player's choice.
 - Health below 1 = unconscious, ≤ −max = killed. Focus 0 = demoralized, ≤ −max =
   shattered. Pools go negative. (pp. 33–34)
-- Karma = Rank with the Heroic tag, otherwise 0. Recovery = dice total × Rank. (pp. 19, 36)
+- Karma = Rank with the Heroic tag, otherwise 0. Recovery = Marvel die × Rank + the ability,
+  doubled on Fantastic. (pp. 19, 36)
 - Run = 5 + floor(Agility/5) + size; the speed rules at line 7638.
 - Item Power Value = picks granted + item powers − restrictions, min 1, less overlap.
 - Team Rank = mean of the 6 highest, rounded up. HQ traits = Team Rank × 3.
@@ -1008,7 +1011,7 @@ Each leaves a working app, in the DCC D-phase style.
 |---|---|---|
 | **M0** | `marvel` branch, `marvel/index.html`, skeleton pack, launcher card | pack boots; 1130 existing checks still pass |
 | **M1** | Two-reader importer (§3A), all catalogues, `page` and `source` on each row, integrity suite. **The text half is done (§3A, 2026-11-07): `powers.js`, `traits.js`.** | every power browsable in the Catalogue; no dangling reference; every core row cites a page |
-| **M2** | `rules.js`, d616, shell changes 1–5 and 9 | action 3 from the Dice tab, on a phone |
+| **M2** ✓ | `rules.js`, d616, shell changes 1–5 and 9. **Done 2026-12-04, see "d616, built".** | action 3 from the Dice tab, on a phone |
 | **M3** | Sheet blocks, `catalogItems`, extended `pool`, changes 6–8 and 11–13 | a hand-built hero reads correctly |
 | **M3a** ✓ | §5A: the copy becomes data (`own.js`), the catalogue freezes, the owned sheet is editable, loadouts | **Done 2026-11-07.** Tony Stark, yours, in two armors; the book's row untouched |
 | **M4** | Creation wizard: Identity, Rank, Origin, Occupation, Abilities, Powers, Traits & Tags, Review | actions 1, 2 |
@@ -1103,3 +1106,55 @@ Chrome; a browser without them should just omit the labels (not tested).
 
 **Waits on the book:** the "Rolling" box (§3.1, §3.9), the conditions list (§3.8), and
 which rows are real. The layout does not depend on any of them.
+
+## Solo issues and the Climax Gauge (Solo Rules pp. 17-18)
+
+The Log's breaks are Issues. A new Issue asks: solo or group. A solo Issue keeps the
+Climax Gauge: one track, Momentum from the left, Pressure from the right, 7 boxes (9 or
+11 for a longer issue, or none for a quiet one). The newest Issue's gauge sits under the
+Log header with + Momentum / + Pressure and an optional "what happened"; each mark is a
+log entry of its own, and the counts are read off those entries, so deleting or dragging
+one keeps the gauge honest. Tapping a filled box takes the last mark of that side back.
+Full: more Momentum, the hero goes in on their own terms; more Pressure, the climax comes
+early and the player picks a //VERIFY/ALERT complication (p. 6, not reprinted). Export
+and print carry the score. Shared code in core/log.js, switched on by `SYS.soloIssues`;
+every other game keeps the old prompt.
+
+Not built (the book has them): the Issue Sheet's plot points and the Series Sheet.
+
+## d616, built (2026-12-04)
+
+`dice.js` is the whole of it; the shell's roller (core/dice.js) draws the form on its six
+surfaces and asks this pack for everything else. The contract grew past §6's sketch:
+
+```js
+dice: { formula, formulaNote, advLabel, advOptions,      // §7 changes 1 and 2
+        entries, formExtra, readForm, onPick,            // 3, 4 and 9, done as hooks
+        resolve, resultHTML, popAlways, barFirst }       // 5, and two for a long sheet
+```
+
+- **What there is to roll** comes from `mmrRollEntries(ch)`, read off the effective sheet,
+  so a worn suit rolls the suit's numbers and its powers leave the list when it comes off:
+  six checks (the non-combat number), close and ranged attacks plus any other ability the
+  sheet prints damage for (the score), every power whose text asks for a roll, initiative,
+  and the two Karma recoveries. `mmrPowerRoll` reads the ability, the defense and any
+  edge out of a power's own sentence; a roll against a defense counts as an attack.
+- **The dice** are kept as the three faces that landed, the Marvel die's 1 being the M.
+  Trouble is applied at once, to whatever is best at that moment; 6 M 6 ignores it.
+- **An edge is never spent for you.** The result card turns the dice into buttons: tap
+  the one to reroll, or keep the roll. Karma buys one edge after the roll, once a check.
+- **Target number**: typed, or Challenging for a Rank with the Narrator's adjective, or
+  the matching defense of a Narrator character on the table, which also fills in their
+  damage reduction. Damage is worked on the card: die × (multiplier − DR) + ability,
+  doubled on a Fantastic success, nothing at all when the multiplier falls under 1.
+- **Karma** unspent is `ch.blocks.pools.karma`, beside the sheet and absent when full.
+- **On the sheet**, a die sits beside each ability's score (attack) and Check, each
+  rollable power and initiative, in reading mode only. It opens the popover at every
+  width (`popAlways`); the bar and its sticky answer sit above the sheet (`barFirst`).
+- A roll reaches the table's feed through `sysRollSkill`; an edge reroll goes through
+  `sysRollUpdate`, which the feed wraps too. "Log this roll" writes one Log entry; in a
+  solo Issue an ultimate Fantastic success offers a Momentum mark (Solo Rules p. 17).
+
+Not built: weapons' multiplier bonuses (the sheet's printed multiplier is used as it
+stands), damage applied to tracked Health and Focus (the sheet does not track them yet),
+multi-target and split-damage attacks, and the M5 fight screen.

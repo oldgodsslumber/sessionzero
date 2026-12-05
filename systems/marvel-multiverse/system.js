@@ -19,8 +19,7 @@ registerSystem({
 
   copy: {
     map:      { title: 'Location Map' },
-    conflict: { hint: 'Turn order and zones for now. The d616 combat rules are still to come.' },
-    dice:     { none: 'The d616 dice roller is still to come.' },
+    conflict: { hint: 'Turn order and zones. Roll initiative and attacks from your sheet or the Dice tab.' },
     // The icon library is the same for every game; only the suggested words
     // need to belong to this one, or a Location asks you to search for potions.
     icons:    { examples: 'city, lightning, shield, mask' },
@@ -32,12 +31,17 @@ registerSystem({
     roster: 'Narrator Characters',
     npc: 'Narrator Character', npcs: 'Narrator Characters',
     team: 'Team',             region: 'Location',   regions: 'Locations',
-    logBreak: 'Adventure',    log: 'Adventure Log', wiki: 'Codex',
+    logBreak: 'Issue',        log: 'Issue Log',     wiki: 'Codex',
     gm: 'Narrator',           sheet: 'Hero Sheet',
     registerWorld: 'Name Your Marvel Universe',
     universeHint: 'e.g. Earth-616, Friday Night Heroes',
     worldNext: 'Name it once, then pick from the ' + MMR_PROFILES.length + ' official characters.',
   },
+
+  // Solo Rules: a new Issue asks whether it is solo or a group's, and a solo one keeps the
+  // Climax Gauge (pp. 17-18): Momentum fills from the left, Pressure from the right, seven
+  // boxes (nine or eleven for a longer issue, or none for a quiet one). core/log.js.
+  soloIssues: { book: 'Solo Rules', gaugePage: 17, alertPage: 6 },
 
   // The official characters open first, because a new table has nothing else here yet.
   // Heroes, Villains and Others are that table's own copies, which sync through Firebase.
@@ -100,6 +104,25 @@ registerSystem({
       { key: 'behavior', label: 'Standard behavior', rows: 6, long: true, group: 'Story' },
       { key: 'notes', label: 'Notes', rows: 3, long: true, group: 'Notes' },
     ],
+  },
+
+  // d616 (dice.js). The shell's roller draws the form on all six surfaces; this names what
+  // there is to roll, the fields a roll needs here, how three dice resolve, and the card.
+  dice: {
+    formula: 'd616',
+    formulaNote: 'Two d6 and the Marvel die, plus the ability',
+    advLabel: 'Edge or trouble',
+    advOptions: MMR_ADV,
+    entries: mmrRollEntries,
+    formExtra: mmrDiceFormExtra,
+    readForm: mmrDiceReadForm,
+    onPick: mmrDiceOnPick,
+    resolve: mmrResolve,
+    resultHTML: mmrRollResultHTML,
+    // The sheet runs to many screens: the roller comes to the thing tapped at every
+    // width, and the bar with its sticky answer sits above the sheet, not under it.
+    popAlways: true,
+    barFirst: true,
   },
 
   sheetExtra: mmrSheetExtra,

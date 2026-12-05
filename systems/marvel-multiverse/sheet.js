@@ -540,9 +540,12 @@ function mmrAbilityBandHTML(p, ed) {
           + `${mmrBandNum(d ? d.ability : '', 'mmrOwnDamageSet', k, 'ability')}</span>`);
     } else {
       const sc = a.score === undefined || a.score === null || a.score === '' ? '–' : mmrMod(+a.score);
-      h += `<div class="mmr-ab-s">${esc(sc)}</div>`
+      // The big number is what goes on an attack, so its die rolls the attack; the Check
+      // row's die rolls the non-combat check.
+      h += `<div class="mmr-ab-s">${esc(sc)}${mmrDieBtn(mmrRollRef('attack', k), 'Roll a ' + n + ' attack')}</div>`
         + row('Defense', esc(String(a.def === undefined || a.def === null ? '–' : a.def)))
-        + row('Check', esc(a.check === undefined || a.check === null || a.check === '' ? '–' : mmrMod(+a.check)))
+        + row('Check', esc(a.check === undefined || a.check === null || a.check === '' ? '–' : mmrMod(+a.check))
+          + mmrDieBtn(mmrRollRef('check', k), 'Roll a ' + n + ' check'))
         + (d ? row('Damage', esc('×' + d.mult + ' ' + mmrMod(d.ability))) : '');
     }
     h += '</div>';
@@ -552,7 +555,9 @@ function mmrAbilityBandHTML(p, ed) {
 }
 
 // Health and Focus as the two big boxes, everything else read once a scene beside them.
-function mmrVitalsBandHTML(p, ed) {
+// `ch` is the hero whose own sheet this is: their Karma is a counter (dice.js keeps what
+// is left of it) and their initiative has a die on it.
+function mmrVitalsBandHTML(p, ed, ch) {
   const big = (k, v, drField, drV) => `<div class="mmr-vt"><div class="mmr-vt-k">${k}</div>`
     + (ed
       ? `<div class="mmr-vt-v">${mmrIn(k.toLowerCase(), v, true).replace('class="mmr-in"', 'class="mmr-in mmr-in-n mmr-in-big"')}</div>`
@@ -575,8 +580,15 @@ function mmrVitalsBandHTML(p, ed) {
       + ` oninput="mmrOwnSpeedsSet(this.value)"></div>`;
   } else {
     const mini = (k, v, sub) => `<div class="mmr-vm"><div class="mmr-vt-k">${k}</div><div class="mmr-vm-v">${v}</div>${sub || ''}</div>`;
-    h += '<div class="mmr-vms">' + mini('Karma', esc(String(p.karma)))
-      + mini('Initiative', esc(mmrSigned(p.init)), p.initEdge ? '<div class="mmr-vt-s">with an edge</div>' : '') + '</div>';
+    const karma = (ch && typeof mmrKarmaNow === 'function')
+      ? mini('Karma', `<span class="mmr-karma"><button class="mmr-pm" onclick="mmrKarmaAdd(-1)" title="Spend a point of Karma">−</button>`
+        + `<span data-mmr-karma>${esc(String(mmrKarmaNow(ch)))}</span>`
+        + `<button class="mmr-pm" onclick="mmrKarmaAdd(1)" title="Gain a point of Karma">+</button></span>`,
+        `<div class="mmr-vt-s">of ${esc(String(p.karma))} · <button class="mmr-linkbtn" onclick="mmrKarmaReset()" title="Karma returns in full after a decent night's sleep">reset</button></div>`)
+      : mini('Karma', esc(String(p.karma)));
+    h += '<div class="mmr-vms">' + karma
+      + mini('Initiative', esc(mmrSigned(p.init)) + (ch ? mmrDieBtn(mmrRollRef('init', 'init'), 'Roll initiative') : ''),
+        p.initEdge ? '<div class="mmr-vt-s">with an edge</div>' : '') + '</div>';
     // One span per speed, so a phone can stack them in the narrow third box and a wide
     // card can run them along one line.
     const sp = Object.keys(p.speeds || {}).map(k => `<span class="mmr-vsp-i">${esc(k[0].toUpperCase() + k.slice(1) + ' ' + p.speeds[k])}</span>`);
@@ -592,7 +604,7 @@ function mmrPowerCardHTML(printedName, ed, lookup) {
   if (!r) return '';          // an empty name in a hand-typed list
   const u = r.rule || {};
   let h = '<div class="mmr-pow">';
-  h += `<div class="mmr-pow-h"><span class="mmr-pow-n">${esc(r.name)}</span>${mmrPage(u.page, u.book)}`
+  h += `<div class="mmr-pow-h"><span class="mmr-pow-n">${esc(r.name)}${mmrDieBtn(mmrRollRef('power', printedName), 'Roll ' + r.name)}</span>${mmrPage(u.page, u.book)}`
     // The printed name, not the resolved one: removing is removing the row on the
     // sheet, which may carry its own particulars — "Elemental Protection 3 (30 points)".
     + (ed ? mmrRmBtn('powers', printedName) : '') + '</div>';
@@ -804,7 +816,7 @@ function mmrStatBlockBody(p, opts) {
     // The page to itself: abilities across the top, the two tracks under them, and the
     // background — six short text fields — taking a row of its own below.
     h += card('mmr-wide is-band', 'Abilities', mmrAbilityBandHTML(p, ed));
-    h += card('mmr-wide is-vband', 'Vitals', mmrVitalsBandHTML(p, ed));
+    h += card('mmr-wide is-vband', 'Vitals', mmrVitalsBandHTML(p, ed, ch));
     h += card('mmr-wide is-bg is-bg-wide' + (ed ? ' is-edit' : ''), 'Background', mmrBackgroundHTML(p, ed));
   } else {
     h += card('is-vitals', 'Vitals', mmrVitalsHTML(p, ed));
@@ -911,10 +923,13 @@ function mmrSheetExtra(ch) {
   const eff = mmrEffective(ch);
   if (eff) {
     if ((fresh || ided) && typeof save === 'function') save();
-    return mmrStatBlockHTML(eff, {
-      wide: true, toggle: true, ch: ch,
-      edit: (typeof sysEditing === 'function') ? sysEditing() : false,
-    });
+    const edit = (typeof sysEditing === 'function') ? sysEditing() : false;
+    // Reading your own sheet, the things you can roll carry a die (dice.js). Not while
+    // editing: a button beside a field you are typing in is a roll you did not mean.
+    _mmrDieRefs = edit ? null : mmrDieRefsFor(ch);
+    try {
+      return mmrStatBlockHTML(eff, { wide: true, toggle: true, ch: ch, edit: edit });
+    } finally { _mmrDieRefs = null; }
   }
   if (ch && sysCharName(ch)) return '';
   return `<div class="card tac" style="padding:20px">`

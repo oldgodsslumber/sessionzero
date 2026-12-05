@@ -1102,7 +1102,9 @@ function prMapHTML(id,half){
 function prLogHTML(id){
   const iss=parseIssues(S.notes||[]);const g=iss[+String(id).slice(1)];if(!g)return'';
   let b=`<div class="iss">${prE(g.label)}</div>`;
-  g.entries.forEach(en=>{b+=`<div class="log-e"><div class="log-t">${prE(en.emoji||'')} ${prE(en.title||'Entry')}</div><div class="log-m">${prE((logTypes().find(t=>t.key===en.type)||{}).label||en.type||'')}${en.date?' · '+prE(en.date):''}</div>${en.body?`<div class="log-b">${prE(en.body)}</div>`:''}</div>`;});
+  const gl=typeof logGaugeSummary==='function'?logGaugeSummary(g.brk,g.entries):'';
+  if(gl)b+=`<div class="log-m" style="margin-bottom:6px">${prE(gl)}</div>`;
+  g.entries.forEach(en=>{b+=`<div class="log-e"><div class="log-t">${prE(en.emoji||'')} ${prE(en.title||'Entry')}</div><div class="log-m">${prE(en.type==='gauge'?'Climax Gauge':(logTypes().find(t=>t.key===en.type)||{}).label||en.type||'')}${en.date?' · '+prE(en.date):''}</div>${en.body?`<div class="log-b">${prE(en.body)}</div>`:''}</div>`;});
   return b;
 }
 // Gear table, built from every character sheet in the assembled document.

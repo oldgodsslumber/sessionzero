@@ -96,7 +96,7 @@ function check(name, fn) {
   // Every tab, read as a player reads it. Another game's words here are how this pack
   // first shipped: a strip about Mobs, salvage and pets above every page. Run before any
   // card is opened, so a character's own prose can't trip it.
-  const FOREIGN = /Mob DR|salvage|pet Ranks|\bCrawl|\bFloor\b|\bIssue\b|Campaign Log|Series Tone|Unenhanced/i;
+  const FOREIGN = /Mob DR|salvage|pet Ranks|\bCrawl|\bFloor\b|Campaign Log|Series Tone|Unenhanced/i;
   ev("window.__tabs=[].slice.call(document.querySelectorAll('#nav .nb')).map(function(n){return n.id.replace(/^nb-/,'')}).filter(function(id){return document.getElementById('page-'+id)})");
   ev('window.__tabs').forEach(tab => {
     check('the ' + tab + ' tab has none of the other games\' words', () => {
@@ -107,15 +107,15 @@ function check(name, fn) {
       return !hit || JSON.stringify(seen.slice(Math.max(0, hit.index - 30), hit.index + 30));
     });
   });
-  check('this game has no floor: no strip, and no "Adventure 3" on the sheet', () => {
+  check('this game has no floor: no strip, and no "Issue 3" on the sheet', () => {
     ev("showTab('hero')");
     const doc = dom.window.document;
     if (doc.getElementById('floor-strip').innerHTML !== '') return 'the strip is drawn';
-    return !/Adventure \d/.test(doc.getElementById('hero-sheet').textContent) || 'the sheet names a floor';
+    return !/Issue \d/.test(doc.getElementById('hero-sheet').textContent) || 'the sheet names a floor';
   });
-  check('the Log breaks by Adventure', () => {
+  check('the Log breaks by Issue', () => {
     ev("showTab('notes')");
-    return /NEW ADVENTURE/.test(dom.window.document.getElementById('notes-content').textContent) || 'no such button';
+    return /NEW ISSUE/.test(dom.window.document.getElementById('notes-content').textContent) || 'no such button';
   });
   // An empty log hides most of its words.
   check('a Log with entries in it, and its print row, are in this game\'s words too', () => {
@@ -127,8 +127,94 @@ function check(name, fn) {
     ev("S.notes=[];save();showTab('hero');");
     const hit = FOREIGN.exec(log + ' ' + print);
     if (hit) return 'found ' + hit[0];
-    return (/Adventure Log/.test(log) && /Adventure log/.test(print)) || log.slice(0, 120);
+    return (/Issue Log/.test(log) && /Issue log/.test(print)) || log.slice(0, 120);
   });
+  // ── solo issues and the Climax Gauge (Solo Rules pp. 17-18) ─────────────────
+  const notesEl = () => dom.window.document.getElementById('notes-content');
+  const clickText = (sel, text) => {
+    const b = [...notesEl().querySelectorAll(sel)].filter(x => x.textContent.trim() === text)[0];
+    if (!b) throw new Error('no ' + sel + ' "' + text + '"');
+    b.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  };
+  const pickMode = v => { const r = notesEl().querySelector('input[name="iss-mode"][value="' + v + '"]'); r.checked = true; r.dispatchEvent(new dom.window.Event('change', { bubbles: true })); };
+  const gaugeNow = () => ev("JSON.stringify(logGauge(logLastBreak()))");
+  check('a new Issue asks solo or group, and will not start until you pick', () => {
+    ev("S.notes=[];save();showTab('notes');renderNotes()");
+    clickText('button', '▶ NEW ISSUE');
+    const asked = /Who is playing it\?/.test(notesEl().textContent) && notesEl().querySelectorAll('input[name="iss-mode"]').length === 2;
+    const sizeHidden = notesEl().querySelector('#iss-gauge-row').style.display === 'none';
+    clickText('button', 'Start Issue');
+    const refused = ev('S.notes.length') === 0 && /Pick solo or group/.test(notesEl().textContent);
+    pickMode('solo');
+    const sizeShown = notesEl().querySelector('#iss-gauge-row').style.display === '';
+    clickText('button', 'Start Issue');
+    const brk = ev('JSON.stringify(S.notes[0])');
+    return (asked && sizeHidden && refused && sizeShown && brk === JSON.stringify({ type: 'issue_break', title: 'Issue 1', mode: 'solo', gaugeSize: 7 }))
+      || JSON.stringify({ asked, sizeHidden, refused, sizeShown, brk });
+  });
+  check('a solo Issue shows the Climax Gauge: seven boxes, Momentum from the left, Pressure from the right', () => {
+    const card = notesEl().querySelector('.cg-card');
+    if (!card) return 'no gauge card';
+    const boxes = card.querySelectorAll('.cg-box').length;
+    notesEl().querySelector('#cg-why').value = 'Beat the henchmen';
+    clickText('button', '+ Momentum');
+    clickText('button', '+ Pressure');
+    const track = [...notesEl().querySelectorAll('.cg-card .cg-box')].map(b => b.classList.contains('cg-on-m') ? 'M' : b.classList.contains('cg-on-p') ? 'P' : '.').join('');
+    const marks = ev("JSON.stringify(S.notes.filter(function(e){return e.type==='gauge'}).map(function(e){return [e.side,e.title,e.body]}))");
+    return (boxes === 7 && track === 'M.....P' && marks === JSON.stringify([['m', 'Momentum', 'Beat the henchmen'], ['p', 'Pressure', '']])
+      && /Beat the henchmen/.test(notesEl().textContent) && /Climax Gauge/.test(notesEl().textContent)) || JSON.stringify({ boxes, track, marks });
+  });
+  check('full with more Pressure, the gauge says so, points to the /ALERT tables, and takes no more marks', () => {
+    ['+ Momentum', '+ Pressure', '+ Momentum', '+ Pressure', '+ Pressure'].forEach(t => clickText('button', t));
+    const g = gaugeNow();
+    const t = notesEl().querySelector('.cg-card').textContent;
+    const noButtons = !/\+ Momentum/.test(t);
+    const last = ev("S.notes[S.notes.length-1].title");
+    return (g === JSON.stringify({ size: 7, m: 3, p: 4, full: true }) && /more Pressure/.test(t) && /VERIFY\/ALERT/.test(t) && /Solo Rules p\. 6/.test(t)
+      && noButtons && last === 'Pressure — the gauge is full') || JSON.stringify({ g, noButtons, last, t: t.slice(0, 200) });
+  });
+  check('tapping a filled box takes back that side’s last mark, entry and all', () => {
+    const before = ev("S.notes.length");
+    notesEl().querySelector('.cg-card button.cg-on-p').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+    const g = gaugeNow();
+    return (g === JSON.stringify({ size: 7, m: 3, p: 3, full: false }) && ev("S.notes.length") === before - 1 && /\+ Momentum/.test(notesEl().textContent)) || g;
+  });
+  check('full with more Momentum, the climax is on the hero’s terms; export and print carry the score', () => {
+    clickText('button', '+ Momentum');
+    const t = notesEl().querySelector('.cg-card').textContent;
+    const iss = ev("JSON.stringify(parseIssues(S.notes).map(function(g){return logGaugeSummary(g.brk,g.entries)}))");
+    ev("showTab('print')");
+    const print = ev("prLogHTML('l0')");
+    ev("showTab('notes')");
+    return (/more Momentum/.test(t) && /on their own terms/.test(t) && iss === JSON.stringify(['Climax Gauge: Momentum 4 · Pressure 3 of 7 — climax on the hero’s terms'])
+      && /Momentum 4 · Pressure 3 of 7/.test(print)) || JSON.stringify({ iss, print: print.slice(0, 200) });
+  });
+  check('a group Issue has no gauge, and the solo one before it keeps its small gauge on its banner', () => {
+    clickText('button', '▶ NEW ISSUE');
+    pickMode('group');
+    clickText('button', 'Start Issue');
+    const card = !!notesEl().querySelector('.cg-card');
+    const chips = [...notesEl().querySelectorAll('.log-mode')].map(c => c.textContent).sort().join(',');
+    const mini = notesEl().querySelectorAll('.cg-mini').length;
+    const brk = ev("JSON.stringify(S.notes[S.notes.length-1])");
+    return (!card && chips === 'Group,Solo' && mini === 1 && brk === JSON.stringify({ type: 'issue_break', title: 'Issue 2', mode: 'group', gaugeSize: 0 }))
+      || JSON.stringify({ card, chips, mini, brk });
+  });
+  check('editing an Issue can turn its gauge off, and nothing saved is undefined', () => {
+    const i = ev("S.notes.map(function(e){return e.type}).indexOf('issue_break')");
+    ev('editIssue(' + i + ')');
+    notesEl().querySelector('#iss-size-in').value = '0';
+    clickText('button', 'Save');
+    const off = ev("JSON.stringify(logGauge(" + i + "))") === 'null';
+    const undef = ev("(function(){var bad=0;(function walk(o){if(o===undefined){bad++;return;}if(o&&typeof o==='object')Object.keys(o).forEach(function(k){walk(o[k])});})(S.notes);return bad;})()");
+    return (off && undef === 0) || JSON.stringify({ off, undef });
+  });
+  check('a game without solo issues keeps the old prompt and stores no mode', () => {
+    const r = ev("(function(){var was=SYS.soloIssues,p=window.prompt,sa=window.showAddEntry;try{SYS.soloIssues=null;window.prompt=function(){return 'Plain'};window.showAddEntry=function(){};S.notes=[];addIssueBreak();return JSON.stringify(S.notes)}finally{SYS.soloIssues=was;window.prompt=p;window.showAddEntry=sa;}})()");
+    ev("S.notes=[];save();showTab('hero')");
+    return r === JSON.stringify([{ type: 'issue_break', title: 'Plain' }]) || r;
+  });
+
   // The shared tracker read a Daring Comics field, and undefined wedges every Firebase save.
   check('starting a conflict names the hero and leaves nothing undefined', () => {
     ev('startConflict()');
@@ -145,7 +231,7 @@ function check(name, fn) {
   });
 
   check('it speaks its own words', () => {
-    const want = { hero: 'Hero', team: 'Team', region: 'Location', logBreak: 'Adventure', gm: 'Narrator' };
+    const want = { hero: 'Hero', team: 'Team', region: 'Location', logBreak: 'Issue', gm: 'Narrator' };
     const bad = Object.keys(want).filter(k => ev('lex(' + JSON.stringify(k) + ')') !== want[k]);
     return !bad.length || 'wrong: ' + bad.join(', ');
   });
@@ -454,7 +540,9 @@ function check(name, fn) {
     const grids = ev('document.querySelectorAll(\'#hero-sheet [id^="blk-abilities"]\').length');
     if (grids) return 'the editable grid is still drawn beside the stat block';
     // Nothing on the sheet may write a stat while not in Edit mode.
-    return !ev("document.querySelectorAll('#hero-sheet input[type=number]').length")
+    // The roller's own fields (a modifier, a target number) sit on the sheet and write
+    // nothing to it, so they are not what this is looking for.
+    return !ev("[].slice.call(document.querySelectorAll('#hero-sheet input[type=number]')).filter(function(i){return !i.closest('[data-roller]')}).length")
       || 'live number inputs outside Edit mode';
   });
   check('[sheet] your own character still gets the Abilities grid', () => {
@@ -1469,6 +1557,207 @@ function check(name, fn) {
     return ok || JSON.stringify({ tony, tc, ock, agent, unknown, open });
   });
   check('[items] nothing in M8 threw', () => !errs.length || JSON.stringify(errs));
+
+  // ── d616 (dice.js) ─────────────────────────────────────────────────────────
+  // A fresh table with Miles Morales on the sheet. Every roll below fixes the faces that
+  // land, so each check is the book's own arithmetic and not a sample of it.
+  const dw = await bootWith({});
+  const dv = s => dw.eval(s);
+  const ddoc = dw.document;
+  dw.confirm = () => true;
+  dv("loadUniverses();if(!U.universes.length)createUniverse('T');mmrPlayProfile('spider-man-miles-morales');showTab('hero');");
+  const roll = (faces, opts) => dv('mmrDiceFix(' + JSON.stringify(faces) + ');JSON.parse(JSON.stringify(mmrResolve(' + JSON.stringify(opts || {}) + ')))');
+  const agent = { kind: 'attack', name: 'Punch', value: 1 };
+  check('[d616] M counts as 6 and makes the roll Fantastic (p. 14: 3 M 2 +1 against 10)', () => {
+    const d = roll([3, 1, 2], { entry: agent, tn: 10 });
+    return (d.total === 12 && d.marvel === 'M' && d.degree.id === 'fsuccess') || JSON.stringify(d);
+  });
+  check('[d616] a Fantastic roll under the target number is a Fantastic failure (p. 15: 1 M 1)', () => {
+    const d = roll([1, 1, 1], { entry: agent, tn: 10 });
+    return (d.total === 9 && d.degree.id === 'ffail' && d.success === false) || JSON.stringify(d);
+  });
+  check('[d616] plain success and plain failure', () => {
+    const a = roll([4, 2, 5], { entry: agent, tn: 12 }), b = roll([4, 2, 4], { entry: agent, tn: 12 });
+    return (a.degree.id === 'success' && b.degree.id === 'fail') || JSON.stringify([a.degree, b.degree]);
+  });
+  check('[d616] 6 M 6 succeeds against anything and ignores trouble (p. 15)', () => {
+    const d = roll([6, 1, 6], { entry: agent, tn: 99, adv: -2 });
+    return (d.ultimate && d.success === true && d.degree.id === 'ultimate' && d.ignored === 2 && !d.steps.length) || JSON.stringify(d);
+  });
+  check('[d616] trouble rerolls the best die, M first, and keeps the worse (p. 16: 6 M 5 becomes 6 2 5)', () => {
+    const d = roll([6, 1, 5, 2], { adv: -1 });
+    return (d.dice.join() === '6,2,5' && d.sum === 13 && !d.fantastic && d.edges === 0) || JSON.stringify(d);
+  });
+  check('[d616] double trouble rerolls whatever is best each time (p. 16: 2 M 5 ends 2 2 5)', () => {
+    const d = roll([2, 1, 5, 2, 6], { adv: -2 });
+    return (d.dice.join() === '2,2,5' && d.sum === 9 && d.steps.length === 2 && d.steps[1].i === 2 && d.steps[1].kept === 5) || JSON.stringify(d);
+  });
+  check('[d616] an edge is not spent for you: the roll waits for a die to be tapped', () => {
+    const d = roll([1, 5, 2], { entry: agent, tn: 10, adv: 1 });
+    return (d.edges === 1 && d.total === 9 && d.degree.id === 'fail' && !d.steps.length) || JSON.stringify(d);
+  });
+  check('[d616] tapping a die rerolls it and keeps the better (p. 16: the 1 becomes a 5, 13 hits)', () => {
+    dv("mmrDiceFix([1,5,2]);sysRollSkill('',{adv:1,bonus:1,extra:{tn:10}});mmrDiceFix([5]);mmrEdgeReroll(0);");
+    const d = dv('JSON.parse(JSON.stringify(S.dice))');
+    return (d.dice.join() === '5,5,2' && d.total === 13 && d.degree.id === 'success' && d.edges === 0) || JSON.stringify(d);
+  });
+  check('[d616] an edge reroll that comes up worse changes nothing, and a second tap does nothing', () => {
+    dv("mmrDiceFix([4,5,2]);sysRollSkill('',{adv:1});mmrDiceFix([2]);mmrEdgeReroll(0);mmrDiceFix([6]);mmrEdgeReroll(0);mmrDiceFix([]);");
+    const d = dv('JSON.parse(JSON.stringify(S.dice))');
+    return (d.dice.join() === '4,5,2' && d.steps.length === 1 && d.edges === 0) || JSON.stringify(d);
+  });
+  check('[d616] rerolling the Marvel die into an M is kept, and is Fantastic', () => {
+    dv("mmrDiceFix([4,6,2]);sysRollSkill('',{adv:1,extra:{tn:10}});mmrDiceFix([1]);mmrEdgeReroll(1);");
+    const d = dv('JSON.parse(JSON.stringify(S.dice))');
+    return (d.marvel === 'M' && d.sum === 12 && d.degree.id === 'fsuccess') || JSON.stringify(d);
+  });
+  check('[d616] a roll the save keeps holds no undefined, and carries a name for the table', () => {
+    const r = dv("mmrDiceFix([2,3,4]);sysRollSkill(mmrRollRef('check','melee'));(function(){var bad=[];JSON.stringify(S.dice,function(k,v){if(v===undefined)bad.push(k);return v;});"
+      + "return [bad.join(),S.dice.skill,S.dice.total];})()");
+    return (r[0] === '' && r[1] === 'Melee check' && r[2] === 9 + 4) || JSON.stringify(r);
+  });
+  check('[d616] damage is the Marvel die times the multiplier plus the ability, doubled on a Fantastic success (p. 34)', () => {
+    const e = dv("rollFind(mmrRollRef('attack','melee'))");
+    const hit = roll([4, 6, 2], { entry: e, tn: 10 }), fan = roll([4, 1, 2], { entry: e, tn: 10 }), miss = roll([1, 2, 1], { entry: e, tn: 30 });
+    return (e.dmg.mult === 4 && e.dmg.flat === 3 && hit.dmg.amount === 27 && fan.dmg.amount === 54 && miss.success === false)
+      || JSON.stringify([e.dmg, hit.dmg, fan.dmg, miss.success]);
+  });
+  check('[d616] damage reduction comes off the multiplier, and under 1 there is no damage at all (p. 35)', () => {
+    const e = dv("rollFind(mmrRollRef('attack','melee'))");
+    const two = roll([4, 6, 2], { entry: e, tn: 10, dr: 2 }), four = roll([4, 6, 2], { entry: e, tn: 10, dr: 4 });
+    return (two.dmg.amount === 15 && four.dmg.none === true && four.dmg.amount === 0) || JSON.stringify([two.dmg, four.dmg]);
+  });
+  check('[d616] the roll list is the hero\'s own: checks, attacks, powers, initiative, recovery', () => {
+    const r = dv("(function(){var l=rollEntries(),g={};l.forEach(function(e){g[e.group]=(g[e.group]||0)+1});"
+      + "var web=l.filter(function(e){return e.name==='Webcasting'})[0],ini=rollFind(mmrRollRef('init','init')),ag=rollFind(mmrRollRef('check','agility'));"
+      + "return {g:g,web:web&&[web.abil,web.vs,web.value,!!web.dmg],ini:[ini.value,ini.adv],ag:ag.value,flat:rollFind('')===null};})()");
+    return (r.g.Checks === 6 && r.g.Attacks >= 2 && r.g.Powers >= 1 && r.g.Combat === 3
+      && r.web && r.web.join() === 'agility,agility,5,false' && r.ini.join() === '2,1' && r.ag === 5) || JSON.stringify(r);
+  });
+  check('[d616] a power\'s own words say what to roll and against which defense', () => {
+    const r = dv("(function(){var f=function(n){var p=mmrPowerRoll(MMR_POWER_RULES[n].effect);return p?[p.abil,p.vs,p.attack,p.damage,p.adv].join():'none'};"
+      + "return [f('Telekinetic Attack'),f('Elemental Burst'),f('Webcasting'),f('Mighty 1'),f('Spider-Sense')];})()");
+    return (r[0] === 'logic,melee,true,true,0' && r[1] === 'agility,agility,true,true,0' && r[2] === 'agility,agility,true,false,0'
+      && r[3] === 'none' && r[4] === 'none') || JSON.stringify(r);
+  });
+  check('[d616] every power the parser reads names a real ability, and an edge only where the text gives one', () => {
+    const r = dv("(function(){var n=0,bad=[],edge=0;Object.keys(MMR_POWER_RULES).forEach(function(k){var p=mmrPowerRoll(MMR_POWER_RULES[k].effect);if(!p)return;n++;"
+      + "if(!MMR_ABILITY_NAME[p.abil]||(p.vs&&!MMR_ABILITY_NAME[p.vs]))bad.push(k);if(p.adv)edge++;});return [n,bad.join(),edge];})()");
+    return (r[0] >= 80 && r[1] === '' && r[2] >= 5) || JSON.stringify(r);
+  });
+  check('[d616] initiative has no target number, and a Fantastic one is the bonus round (p. 27)', () => {
+    const e = dv("rollFind(mmrRollRef('init','init'))");
+    const a = roll([3, 4, 2], { entry: e, tn: 15 }), b = roll([3, 1, 2], { entry: e });
+    return (a.tn === 0 && a.total === 11 && a.degree.id === 'init' && b.degree.id === 'bonus') || JSON.stringify([a, b]);
+  });
+  check('[karma] a point after the roll buys one edge, and only one a check (p. 20)', () => {
+    const r = dv("(function(){var k0=mmrKarmaNow(S.char);mmrDiceFix([2,3,2]);sysRollSkill(mmrRollRef('check','melee'),{extra:{tn:20}});"
+      + "mmrKarmaEdge();var k1=mmrKarmaNow(S.char),e1=S.dice.edges;mmrDiceFix([6]);mmrEdgeReroll(0);mmrKarmaEdge();"
+      + "return [k0,k1,e1,S.dice.edges,mmrKarmaNow(S.char),S.dice.dice.join(),S.dice.karmaSpent];})()");
+    return (r[0] === 3 && r[1] === 2 && r[2] === 1 && r[3] === 0 && r[4] === 2 && r[5] === '6,3,2' && r[6] === true) || JSON.stringify(r);
+  });
+  check('[karma] a recovery costs a point, takes no second one, and gives the Marvel die × Rank + the ability, doubled when Fantastic (p. 36)', () => {
+    // The book's example is Rank 4 with Resilience 3: 6 × 4 + 3 = 27, doubled to 54. Miles is Rank 3.
+    const r = dv("(function(){mmrDiceFix([2,1,5]);sysRollSkill(mmrRollRef('recover','health'));var d=S.dice,k=mmrKarmaNow(S.char);mmrKarmaEdge();"
+      + "return [d.tn,d.total,d.success,d.rec.base,d.rec.amount,d.paid,k,mmrKarmaNow(S.char),d.edges];})()");
+    const bp = dv("mmrDiceFix([2,1,5]);(function(){var d=mmrScore({dice:[2,1,5],steps:[],kind:'recover',value:3,mod:0,tn:10,rec:{pool:'Health',rank:4,flat:3}});return [d.total,d.rec.base,d.rec.amount];})()");
+    dv('mmrDiceFix([])');
+    return (r.join() === '10,16,true,21,42,true,1,1,0' && bp.join() === '16,27,54') || JSON.stringify([r, bp]);
+  });
+  check('[karma] the counter lives beside the sheet, resets to full, and never writes undefined', () => {
+    const r = dv("(function(){mmrKarmaAdd(-1);var a=S.char.blocks.pools.karma;mmrKarmaReset();return [a,'karma' in S.char.blocks.pools,mmrKarmaNow(S.char),S.char.sheet.karma];})()");
+    return (r[0] === 0 && r[1] === false && r[2] === 3 && r[3] === 3) || JSON.stringify(r);
+  });
+  check('[d616] the sheet carries a die beside each ability, power and initiative, and none while editing', () => {
+    dv("renderHero()");
+    const refs = [...ddoc.querySelectorAll('#hero-sheet .mmr-die')].map(b => b.dataset.r);
+    const known = dv('rollEntries().map(function(e){return e.ref})');
+    const stray = refs.filter(r => known.indexOf(r) < 0);
+    dv("sysToggleEdit()");
+    const editing = ddoc.querySelectorAll('#hero-sheet .mmr-die').length;
+    dv("sysToggleEdit()");
+    const need = ['check:mmr:melee', 'attack:mmr:melee', 'check:mmr:logic', 'init:mmr:init', 'power:mmr:Webcasting'];
+    return (need.every(r => refs.indexOf(r) >= 0) && !stray.length && editing === 0) || JSON.stringify({ refs, stray, editing });
+  });
+  check('[d616] tapping a die opens the roller on that roll, with the edge its text grants', () => {
+    const btn = [...ddoc.querySelectorAll('#hero-sheet .mmr-die')].find(b => b.dataset.r === 'init:mmr:init');
+    btn.click();
+    const pop = ddoc.getElementById('shell-pop');
+    const sel = ddoc.getElementById('sp-skill'), adv = ddoc.getElementById('sp-adv'), tn = ddoc.getElementById('sp-tn');
+    return (pop && pop.classList.contains('open') && sel.value === 'init:mmr:init' && adv.value === '1' && tn.disabled === true)
+      || JSON.stringify({ open: pop && pop.className, sel: sel && sel.value, adv: adv && adv.value });
+  });
+  check('[d616] the result offers the dice as buttons while an edge is unspent, and tapping one spends it', () => {
+    dv("mmrDiceFix([2,3,4])");
+    [...ddoc.querySelectorAll('#shell-pop button')].find(b => /ROLL/.test(b.textContent)).click();
+    const res = ddoc.getElementById('sp-result');
+    const live = res.querySelectorAll('button.mmr-d').length;
+    dv("mmrDiceFix([6])");
+    res.querySelector('button.mmr-d').click();
+    const after = ddoc.getElementById('sp-result');
+    const r = dv('[S.dice.dice.join(),S.dice.edges,S.dice.total]');
+    dv("mmrDiceFix([]);rollPopClose()");
+    return (live === 3 && after.querySelectorAll('button.mmr-d').length === 0 && r.join() === '6,3,4,0,15' && /Edge: rerolled/.test(after.textContent))
+      || JSON.stringify({ live, r, text: after.textContent.slice(0, 160) });
+  });
+  check('[d616] a Challenging target number is 10 + Rank, moved by the adjective (p. 13: Ridiculous for Rank 4 is 18)', () => {
+    dv("showTab('dice')");
+    const g = f => ddoc.getElementById('sd-' + f);
+    g('tnpick').value = 'rank:4'; g('adj').value = '4';
+    dv("mmrDiceTnPick('sd')");
+    const tn = g('tn').value;
+    const read = dv("mmrDiceReadForm('sd')");
+    return (tn === '18' && read.tn === 18 && read.vsName === 'Ridiculous for Rank 4') || JSON.stringify({ tn, read });
+  });
+  check('[d616] an attack can be aimed at a Narrator character: their defense, their damage reduction', () => {
+    dv("mmrAddProfileToTable('iron-man-tony-stark');showTab('dice');");
+    const g = f => ddoc.getElementById('sd-' + f);
+    g('skill').value = 'attack:mmr:melee';
+    dv("rollerPick('sd')");
+    const opt = [...g('tnpick').options].find(o => /^npc:/.test(o.value));
+    if (!opt) return 'no Narrator character offered as a target';
+    g('tnpick').value = opt.value;
+    dv("mmrDiceTnPick('sd')");
+    const want = dv("(function(){var p=mmrProfile('iron-man-tony-stark');return [p.abilities.melee.def,Math.abs(p.healthDR||0),p.name]})()");
+    const read = dv("mmrDiceReadForm('sd')");
+    return (read.tn === want[0] && read.dr === want[1] && read.vsName === want[2] && want[1] > 0) || JSON.stringify({ read, want });
+  });
+  check('[d616] pressing ROLL on the Dice tab rolls what the form says, and typing a number drops the picked target', () => {
+    dv("mmrDiceFix([4,6,2])");
+    [...ddoc.querySelectorAll('#dice-content button')].find(b => /ROLL/.test(b.textContent)).click();
+    const d = dv('JSON.parse(JSON.stringify(S.dice))');
+    const g = f => ddoc.getElementById('sd-' + f);
+    g('tn').value = '12'; dv("mmrDiceTnTyped('sd')");
+    const text = ddoc.getElementById('sd-result').textContent;
+    return (d.label === 'Close attack (Melee)' && d.vsName && d.dmg && d.dmg.x === d.dmg.mult - d.dr && g('tnpick').value === '' && /Health damage/.test(text))
+      || JSON.stringify({ d, text: text.slice(0, 200) });
+  });
+  check('[d616] a worn suit rolls the suit\'s numbers, and its powers leave the list when it comes off', () => {
+    const r = dv("(function(){mmrPlayProfile('iron-man-tony-stark');var c=S.char,names=function(){return rollEntries().filter(function(e){return e.group==='Powers'}).map(function(e){return e.name})};"
+      + "var worn=names(),m1=rollFind(mmrRollRef('check','melee')).value,lo=c.activeLoadout;mmrLoadoutActivate('base');"
+      + "var bare=names(),m0=rollFind(mmrRollRef('check','melee')).value;mmrLoadoutActivate(lo);"
+      + "return {worn:worn.indexOf('Elemental Burst')>=0,bare:bare.indexOf('Elemental Burst')>=0,m1:m1,m0:m0,"
+      + "e1:mmrEffective(c).abilities.melee.check,lo:lo};})()");
+    return (r.worn === true && r.bare === false && r.m1 === r.e1 && r.lo && r.lo !== 'base') || JSON.stringify(r);
+  });
+  check('[d616] "Log this roll" writes one entry, once', () => {
+    const r = dv("(function(){var n=S.notes.length;mmrDiceFix([3,1,2]);sysRollSkill(mmrRollRef('check','logic'),{extra:{tn:10}});mmrRollLog();mmrRollLog();"
+      + "var e=S.notes[S.notes.length-1];return [S.notes.length-n,e.type,e.title,e.body,S.dice.logged];})()");
+    return (r[0] === 1 && r[1] === 'supplemental' && /Logic check: \d+ — Fantastic success/.test(r[2]) && /3 M 2 = 11/.test(r[3]) && r[4] === true) || JSON.stringify(r);
+  });
+  check('[d616] in a solo Issue an ultimate Fantastic success offers a Momentum mark, once (Solo Rules p. 17)', () => {
+    const r = dv("(function(){S.notes.push({type:'issue_break',title:'Solo',mode:'solo',gaugeSize:7});var bi=logLastBreak();"
+      + "mmrDiceFix([6,1,6]);sysRollSkill(mmrRollRef('check','ego'),{extra:{tn:30}});var offered=/Momentum/.test(mmrRollResultHTML(S.dice));"
+      + "mmrRollMomentum();mmrRollMomentum();var g=logGauge(bi);"
+      + "mmrDiceFix([3,1,2]);sysRollSkill(mmrRollRef('check','ego'));var not=/mmrRollMomentum/.test(mmrRollResultHTML(S.dice));mmrDiceFix([]);"
+      + "return [offered,g.m,g.p,not];})()");
+    return (r[0] === true && r[1] === 1 && r[2] === 0 && r[3] === false) || JSON.stringify(r);
+  });
+  check('[d616] the Dice tab no longer says the roller is still to come', () => {
+    dv("showTab('dice')");
+    const t = ddoc.getElementById('dice-content').textContent;
+    return (!/still to come|does not declare/.test(t) && /Edge or trouble/.test(t) && /Target number/.test(t)) || t.slice(0, 200);
+  });
 
   console.log('\nPASS ' + ok.length);
   if (fails.length) {

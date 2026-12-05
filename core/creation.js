@@ -124,13 +124,16 @@ function renderSysSheet(){
   if(tiles)h+=`<div class="id-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px">${tiles}</div>`;
   h+=`</div>`;
   // A pack may have prose that no block type covers.
+  // barFirst: a pack whose own sheet runs to many screens puts the roll bar and its
+  // sticky answer above it, where the answer can follow you down the page.
+  const barFirst=!!(SYS.dice&&SYS.dice.barFirst);
+  if(barFirst){h+=rollToastHTML();h+=rollBarHTML();}
   if(typeof SYS.sheetExtra==='function'){try{h+=SYS.sheetExtra(ch)||'';}catch(e){}}
   // The same three roll surfaces Daring Comics has always had. A block pack got
   // none of them, and core/shell.css hides the Dice tab below 700px on the
   // assumption that this bar is here instead — so on a phone there was no way
   // to roll at all. See DEBRIEF.md.
-  h+=rollToastHTML();
-  h+=rollBarHTML();
+  if(!barFirst){h+=rollToastHTML();h+=rollBarHTML();}
   h+=`<div id="sys-blocks"></div>`;
   el.innerHTML=h;
   renderBlockSheet(ch,'sys-blocks');

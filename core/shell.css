@@ -478,6 +478,24 @@ select{cursor:pointer;-webkit-appearance:none;appearance:none;background-image:u
 .log-episode{display:flex;align-items:center;gap:8px;margin:16px 0 12px}
 .log-episode::before,.log-episode::after{content:'';flex:1;height:1px;background:var(--accent)}
 .log-episode-label{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--accent);white-space:nowrap;font-family:var(--font-label)}
+/* Solo issues: the Climax Gauge (a pack turns it on with SYS.soloIssues) */
+.log-mode{font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:1px 6px;border-radius:50vh;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.cg-card{border-left:4px solid var(--accent)}
+.cg-track{display:flex;align-items:center;gap:4px;margin:6px 0}
+.cg-end{font-size:11px;font-weight:700;width:14px;text-align:center;font-family:var(--font-label)}
+.cg-end.cg-m{color:var(--green)}.cg-end.cg-p{color:var(--red)}
+.cg-box{flex:1;max-width:38px;height:22px;border:2px solid var(--border);border-radius:4px;background:var(--surface2,transparent)}
+.cg-box.cg-on-m{background:var(--green);border-color:var(--green)}
+.cg-box.cg-on-p{background:var(--red);border-color:var(--red)}
+button.cg-box{padding:0;cursor:pointer}
+.cg-mini .cg-box{height:10px;max-width:14px;border-width:1px;border-radius:2px}
+.cg-mini{margin:0;gap:2px}
+.cg-verdict{font-size:12px;line-height:1.5;color:var(--text)}
+.cg-verdict.is-full{font-weight:700}
+.cg-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.cg-row input{flex:1;min-width:160px}
+.log-gauge{border-left-color:var(--green)}
+.log-gauge.is-p{border-left-color:var(--red)}
 .log-grip{font-size:18px;color:var(--muted);cursor:grab;user-select:none;flex-shrink:0}
 .log-grip:active{cursor:grabbing}
 .log-drag-over{outline:2px solid var(--accent);outline-offset:2px}
@@ -799,6 +817,35 @@ html[data-theme="dark"] .pg-title,html[data-theme="street"] .pg-title,html[data-
 .mmr-pow-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .mmr-pow-n{font-weight:700;font-size:13.5px;line-height:1.25;overflow-wrap:break-word}
 .mmr-pow-note{font-size:11.5px;font-style:italic;color:var(--blue);line-height:1.4;margin-top:2px}
+/* d616 (systems/marvel-multiverse/dice.js). A die on the sheet beside each thing a hero
+   can roll, and the result card: three dice, the middle one the Marvel die. While an edge
+   is unspent the dice are buttons, which is the whole of how an edge is used. */
+.mmr-die{background:none;border:1px solid transparent;border-radius:6px;padding:0 3px;margin-left:4px;
+  font-size:13px;line-height:1.3;cursor:pointer;opacity:.75;vertical-align:baseline}
+.mmr-ab-s .mmr-die{font-size:15px;vertical-align:middle;margin-left:6px}
+.mmr-die:hover,.mmr-die:focus-visible{opacity:1;border-color:var(--accent);background:var(--surface)}
+.mmr-karma{display:inline-flex;align-items:center;gap:6px}
+.mmr-pm{width:22px;height:22px;border-radius:50%;border:1px solid var(--border);background:var(--surface);
+  color:var(--text);font-size:14px;line-height:1;cursor:pointer;padding:0}
+.mmr-pm:hover{border-color:var(--accent)}
+.mmr-linkbtn{background:none;border:none;padding:0;color:var(--accent);font:inherit;cursor:pointer;text-decoration:underline}
+.mmr-dice{display:flex;gap:8px;justify-content:center;margin-bottom:8px}
+.mmr-d{width:42px;height:42px;border-radius:8px;border:2px solid var(--border);background:var(--surface2);
+  color:var(--text);display:inline-flex;align-items:center;justify-content:center;padding:0;
+  font-family:var(--font-title);font-size:20px;font-weight:900;line-height:1}
+.mmr-d.is-m{border-color:var(--accent);color:var(--accent)}
+.mmr-d.is-fan{background:var(--accent);color:#fff}
+.mmr-dice.is-live .mmr-d{cursor:pointer;box-shadow:0 0 0 2px var(--gold)}
+.mmr-dice.is-live .mmr-d:hover{transform:translateY(-2px)}
+.mmr-roll-ask{font-size:12px;font-weight:700;color:var(--gold);margin-bottom:6px}
+.mmr-roll-steps{font-size:11px;color:var(--muted);line-height:1.5;margin-bottom:6px}
+.mmr-roll-line{font-size:11px;color:var(--muted)}
+.mmr-roll-total{font-size:32px;font-weight:900;font-family:var(--font-title);color:var(--accent);margin:4px 0;line-height:1.1}
+.mmr-roll-deg{font-size:16px;font-weight:700}
+.mmr-roll-note{font-size:11px;color:var(--muted);line-height:1.45}
+.mmr-roll-dmg{font-size:13px;font-weight:700;margin-top:6px;line-height:1.4}
+.mmr-roll-eff{font-size:11.5px;line-height:1.5;text-align:left;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+.mmr-roll-acts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:8px}
 .mmr-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
 .mmr-chip{font-family:var(--font-label);font-size:9px;text-transform:uppercase;letter-spacing:.07em;
   border:1px solid var(--border);border-radius:3px;padding:1px 5px;background:var(--surface);

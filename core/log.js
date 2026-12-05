@@ -1,4 +1,4 @@
-function parseIssues(log){const base=lexU('log');const g=[];let cur={label:base,entries:[]};log.forEach(e=>{if(e.type==='issue_break'){g.push(cur);cur={label:e.title||lexU('logBreak'),entries:[]};}else cur.entries.push(e);});g.push(cur);return g.filter(g=>g.label===base?g.entries.length>0:true);}
+function parseIssues(log){const base=lexU('log');const g=[];let cur={label:base,entries:[]};log.forEach(e=>{if(e.type==='issue_break'){g.push(cur);cur={label:e.title||lexU('logBreak'),entries:[],brk:e};}else cur.entries.push(e);});g.push(cur);return g.filter(g=>g.label===base?g.entries.length>0:true);}
 
 function renderNotes(){
   const el=document.getElementById('notes-content');if(!el)return;
@@ -14,6 +14,7 @@ function renderNotes(){
   h+=`<button class="btn btn-xs ${reorder?'btn-primary':'btn-secondary'}" onclick="window._logReorder=!window._logReorder;renderNotes()">${reorder?'\u2713 Done':'\u2982 Reorder'}</button>`;
   h+=`</div></div>`;
 
+  if(!reorder)h+=logGaugeCardHTML();
   if(!entries.length){
     h+=`<div class="tac" style="padding:40px"><div style="font-size:36px;margin-bottom:8px">\ud83d\udcd6</div><div class="text-muted">No entries yet. Start a new ${esc(lexU('logBreak'))} or add an entry.</div></div>`;
   } else {
@@ -21,13 +22,13 @@ function renderNotes(){
     ordered.forEach(({n:entry,i})=>{
       const drag=reorder?` draggable="true" ondragstart="logDS(event,${i})" ondragover="logDO(event)" ondragleave="logDL(event)" ondrop="logDD(event,${i})"`:' ';
       if(entry.type==='issue_break'){
-        h+=`<div class="log-episode"${drag}>${reorder?'<span class="log-grip">\u2982</span>':''}<div class="log-episode-label">${esc(entry.title||lexU('logBreak'))}</div>${!reorder?`<button class="btn btn-xs btn-secondary" onclick="editIssue(${i})" style="padding:2px 6px">\u270e</button><button class="btn btn-xs btn-danger" onclick="deleteLogEntry(${i})" style="padding:2px 6px">\u2715</button>`:''}</div>`;
+        h+=`<div class="log-episode"${drag}>${reorder?'<span class="log-grip">\u2982</span>':''}<div class="log-episode-label">${esc(entry.title||lexU('logBreak'))}</div>${logBreakExtraHTML(i)}${!reorder?`<button class="btn btn-xs btn-secondary" onclick="editIssue(${i})" style="padding:2px 6px">\u270e</button><button class="btn btn-xs btn-danger" onclick="deleteLogEntry(${i})" style="padding:2px 6px">\u2715</button>`:''}</div>`;
         return;
       }
-      const _lt=logTypes();const ti=_lt.find(t=>t.key===entry.type)||_lt[0];
+      const _lt=logTypes();const ti=entry.type==='gauge'?{label:'Climax Gauge',emoji:''}:(_lt.find(t=>t.key===entry.type)||_lt[0]);
       const emoji=entry.emoji||ti.emoji;
       const isMajor=entry.type==='main',isAlert=entry.type==='battle',isSupp=entry.type==='supplemental';
-      const cls=isMajor?'log-major':isAlert?'log-alert':isSupp?'log-supplemental':'log-base';
+      const cls=isMajor?'log-major':isAlert?'log-alert':isSupp?'log-supplemental':entry.type==='gauge'?'log-base log-gauge'+(entry.side==='p'?' is-p':''):'log-base';
       h+=`<div class="${cls}"${drag}${reorder?' style="cursor:grab"':''}>
         <div style="display:flex;align-items:flex-start;gap:8px">
           ${reorder?'<span class="log-grip" style="margin-top:2px">\u2982</span>':''}
@@ -49,12 +50,134 @@ function renderNotes(){
 
 // Issue breaks
 function addIssueBreak(){
+  if(logSoloCfg())return showIssueForm(-1);
   const n=S.notes.filter(e=>e.type==='issue_break').length+1;
   const val=prompt(lexU('logBreak')+' label:',lexU('logBreak')+' '+n);if(!val||!val.trim())return;
   S.notes.push({type:'issue_break',title:val.trim()});
   save();renderNotes();showAddEntry();
 }
-function editIssue(i){const e=S.notes[i];if(!e)return;const v=prompt(lexU('logBreak')+' label:',e.title||lexU('logBreak'));if(v&&v.trim()){e.title=v.trim();save();renderNotes();}}
+function editIssue(i){const e=S.notes[i];if(!e)return;if(logSoloCfg())return showIssueForm(i);const v=prompt(lexU('logBreak')+' label:',e.title||lexU('logBreak'));if(v&&v.trim()){e.title=v.trim();save();renderNotes();}}
+
+function logToday(){const now=new Date();return now.getFullYear()+'.'+String(now.getMonth()+1).padStart(2,'0')+'.'+String(now.getDate()).padStart(2,'0');}
+
+// ─── solo issues and the Climax Gauge ────────────────────────────────────────
+// A pack that sets SYS.soloIssues ({book, gaugePage, alertPage}) asks, at every new break,
+// whether it is a solo issue or a group's. A solo one keeps a Climax Gauge: one track of
+// boxes, Momentum filling from the left and Pressure from the right; full means the climax.
+// The break stores only {mode, gaugeSize}. The marks are log entries of their own
+// ({type:'gauge', side:'m'|'p', body: what happened}), and the counts are read off them, so
+// deleting, dragging or clearing a mark can never leave the gauge disagreeing with the log.
+// Every other pack keeps the old prompt and never sees any of this.
+function logSoloCfg(){return (typeof SYS!=='undefined'&&SYS&&SYS.soloIssues)||null;}
+function logIssueEnd(bi){const n=S.notes||[];let e=bi+1;while(e<n.length&&n[e].type!=='issue_break')e++;return e;}
+function logGauge(bi){
+  const n=S.notes||[],b=n[bi];
+  if(!b||b.type!=='issue_break'||b.mode!=='solo'||!(Number(b.gaugeSize)>0))return null;
+  let m=0,p=0;const end=logIssueEnd(bi);
+  for(let k=bi+1;k<end;k++){const e=n[k];if(e&&e.type==='gauge'){if(e.side==='p')p++;else m++;}}
+  const size=Number(b.gaugeSize);
+  return {size,m,p,full:m+p>=size};
+}
+function logLastBreak(){const n=S.notes||[];for(let k=n.length-1;k>=0;k--)if(n[k].type==='issue_break')return k;return -1;}
+function logGaugeBoxesHTML(g,bi,live){
+  let h=`<div class="cg-track${live?'':' cg-mini'}"><span class="cg-end cg-m">M</span>`;
+  for(let k=0;k<g.size;k++){
+    const side=k<g.m?'m':k>=g.size-g.p?'p':'';
+    const cls='cg-box'+(side?' cg-on-'+side:'');
+    if(live&&side)h+=`<button class="${cls}" title="Clear the last ${side==='m'?'Momentum':'Pressure'} mark" onclick="issueUnmark(${bi},'${side}')"></button>`;
+    else h+=`<span class="${cls}"></span>`;
+  }
+  return h+'<span class="cg-end cg-p">P</span></div>';
+}
+function logGaugeVerdict(g){
+  const c=logSoloCfg()||{};
+  if(!g.full){const left=g.size-g.m-g.p;return `${left} box${left===1?'':'es'} left before the climax.`;}
+  if(g.m>g.p)return `Full, with more Momentum: finish this scene, then play the climax. Your hero goes in prepared, on their own terms (${c.book||'Solo Rules'} p. ${c.gaugePage||17}).`;
+  return `Full, with more Pressure: finish this scene, then play the climax. It comes before your hero is ready: pick a complication from the //VERIFY/ALERT tables (${c.book||'Solo Rules'} p. ${c.alertPage||6}).`;
+}
+// One line for export and print: "Momentum 3 · Pressure 4 — climax under Pressure".
+function logGaugeSummary(brk,entries){
+  if(!brk||brk.mode!=='solo'||!(Number(brk.gaugeSize)>0))return'';
+  let m=0,p=0;(entries||[]).forEach(e=>{if(e&&e.type==='gauge'){if(e.side==='p')p++;else m++;}});
+  const g={size:Number(brk.gaugeSize),m,p,full:m+p>=Number(brk.gaugeSize)};
+  return `Climax Gauge: Momentum ${g.m} · Pressure ${g.p} of ${g.size}`+(g.full?(g.m>g.p?' — climax on the hero’s terms':' — climax under Pressure'):'');
+}
+// The newest issue is the one being played: its gauge sits under the header.
+function logGaugeCardHTML(){
+  const bi=logLastBreak();const g=bi>=0?logGauge(bi):null;if(!g)return'';
+  const b=S.notes[bi];
+  let h=`<div class="card cg-card"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><div class="fw-700">Climax Gauge</div>`
+    +`<div style="font-size:11px;color:var(--muted)">${esc(b.title||lexU('logBreak'))} · Momentum ${g.m} · Pressure ${g.p}</div></div>`;
+  h+=logGaugeBoxesHTML(g,bi,true);
+  h+=`<div class="cg-verdict${g.full?' is-full':''}">${esc(logGaugeVerdict(g))}</div>`;
+  if(!g.full)h+=`<div class="cg-row"><input id="cg-why" placeholder="What happened? (optional, goes in the log)">`
+    +`<button class="btn btn-xs btn-gold" onclick="issueMark(${bi},'m')" title="The hero achieved a goal, or the story turned their way">+ Momentum</button>`
+    +`<button class="btn btn-xs btn-danger" onclick="issueMark(${bi},'p')" title="The hero failed an objective, or the villain gained ground">+ Pressure</button></div>`;
+  return h+'</div>';
+}
+function logBreakExtraHTML(bi){
+  const b=(S.notes||[])[bi];if(!b||!logSoloCfg()||!b.mode)return'';
+  const g=logGauge(bi);
+  return `<span class="log-mode">${b.mode==='solo'?'Solo':'Group'}</span>`+(g?logGaugeBoxesHTML(g,bi,false):'');
+}
+function issueMark(bi,side){
+  const g=logGauge(bi);if(!g||g.full)return;
+  const el=document.getElementById('cg-why');const why=el?el.value.trim():'';
+  const m=side==='p'?'p':'m';
+  const after=m==='m'?{m:g.m+1,p:g.p}:{m:g.m,p:g.p+1};
+  const full=after.m+after.p>=g.size;
+  S.notes.splice(logIssueEnd(bi),0,{type:'gauge',side:m,emoji:m==='m'?'⚡':'⚠️',
+    title:(m==='m'?'Momentum':'Pressure')+(full?' — the gauge is full':''),body:why,date:logToday()});
+  save();renderNotes();
+}
+// Tapping a filled box takes back that side's last mark, entry and all.
+function issueUnmark(bi,side){
+  const n=S.notes||[];const end=logIssueEnd(bi);
+  for(let k=end-1;k>bi;k--){
+    const e=n[k];
+    if(e&&e.type==='gauge'&&(e.side==='p'?'p':'m')===side){
+      if(e.body&&!confirm('Clear this '+(side==='m'?'Momentum':'Pressure')+' mark and its log entry?\n\n'+e.body))return;
+      n.splice(k,1);save();renderNotes();return;
+    }
+  }
+}
+// The new-issue form: a title, solo or group, and for solo the gauge's length.
+function showIssueForm(i){
+  const e=i>=0?S.notes[i]:null;
+  const n=S.notes.filter(x=>x.type==='issue_break').length+1;
+  const title=e?(e.title||''):lexU('logBreak')+' '+n;
+  const mode=e?(e.mode||'group'):'';
+  const size=e&&e.mode==='solo'?Number(e.gaugeSize)||0:7;
+  const c=logSoloCfg()||{};
+  const radio=(v,label,hint)=>`<label style="display:flex;gap:8px;align-items:flex-start;margin-bottom:6px;cursor:pointer"><input type="radio" name="iss-mode" value="${v}"${mode===v?' checked':''} onchange="document.getElementById('iss-gauge-row').style.display=this.value==='solo'?'':'none'" style="margin-top:3px"><span><b>${label}</b><br><span style="font-size:11px;color:var(--muted)">${hint}</span></span></label>`;
+  let h=`<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><button class="btn btn-secondary btn-xs" onclick="renderNotes()">← Back</button><div class="pg-title" style="font-size:18px;margin:0">${e?'Edit':'New'} ${esc(lexU('logBreak'))}</div></div>`;
+  h+=`<div class="form-group"><label>Title</label><input id="iss-title-in" value="${esc(title)}"></div>`;
+  h+=`<div class="label mb-2">Who is playing it?</div>`;
+  h+=radio('solo','Solo '+esc(lexL('logBreak')),'Just you, with the Climax Gauge to track Momentum and Pressure ('+esc(c.book||'Solo Rules')+' p. '+(c.gaugePage||17)+').');
+  h+=radio('group','Group '+esc(lexL('logBreak')),'A Narrator and a table. No gauge.');
+  const opt=(v,l)=>`<option value="${v}"${size===v?' selected':''}>${l}</option>`;
+  h+=`<div id="iss-gauge-row" class="form-group" style="${mode==='solo'?'':'display:none'}"><label>Climax Gauge</label><select id="iss-size-in">`
+    +opt(7,'7 boxes (the book’s)')+opt(9,'9 boxes (a longer issue)')+opt(11,'11 boxes (longer still)')+opt(0,'No gauge (slice of life, downtime)')+`</select></div>`;
+  h+=`<div id="iss-err" style="font-size:11px;color:var(--red);margin-bottom:8px"></div>`;
+  h+=`<div style="display:flex;gap:8px"><button class="btn btn-primary" style="flex:1" onclick="saveIssueForm(${i})">${e?'Save':'Start '+esc(lexU('logBreak'))}</button><button class="btn btn-secondary" onclick="renderNotes()">Cancel</button></div></div>`;
+  document.getElementById('notes-content').innerHTML=h;
+}
+function saveIssueForm(i){
+  const err=t=>{const el=document.getElementById('iss-err');if(el)el.textContent=t;};
+  const title=(document.getElementById('iss-title-in').value||'').trim();
+  const picked=document.querySelector('input[name="iss-mode"]:checked');
+  if(!title)return err('Give it a title.');
+  if(!picked)return err('Pick solo or group.');
+  const mode=picked.value==='solo'?'solo':'group';
+  const size=mode==='solo'?(Number(document.getElementById('iss-size-in').value)||0):0;
+  if(i>=0){
+    const e=S.notes[i];if(!e)return;
+    let had=0;const end=logIssueEnd(i);for(let k=i+1;k<end;k++)if(S.notes[k].type==='gauge')had++;
+    if(size>0&&had>size)return err('This '+lexL('logBreak')+' already has '+had+' marks; the gauge needs at least that many boxes.');
+    e.title=title;e.mode=mode;e.gaugeSize=size;
+  } else S.notes.push({type:'issue_break',title:title,mode:mode,gaugeSize:size});
+  save();renderNotes();
+}
 
 // Add entry flow
 function showAddEntry(){
@@ -94,8 +217,7 @@ function saveNewEntry(){
   const title=document.getElementById('log-title-in').value.trim();
   const body=document.getElementById('log-body-in').value.trim();
   if(!title&&!body)return;
-  const now=new Date();const date=now.getFullYear()+'.'+String(now.getMonth()+1).padStart(2,'0')+'.'+String(now.getDate()).padStart(2,'0');
-  S.notes.push({type,emoji,title,body,date});
+  S.notes.push({type,emoji,title,body,date:logToday()});
   save();renderNotes();
 }
 
@@ -141,7 +263,7 @@ function _expVar(name,fallback){
 function _expFont(){return _expVar('--font-body',"'Comic Neue','Segoe UI',sans-serif");}
 
 function exportLog(){
-  const episodes=parseIssues(S.notes||[]);
+  const episodes=parseIssues(S.notes||[]).map(ep=>({label:ep.label,entries:ep.entries,gauge:logGaugeSummary(ep.brk,ep.entries)}));
   const e=s=>String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const heroName=e(sysCharName(S.char)||lexU('hero'));
   // NPC cards
@@ -254,7 +376,7 @@ var DROPPED=[];
 var _srcItem=null;var _reIdx=null;
 function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
 function srcDS(e,kind,idx){_srcItem={kind:kind,idx:idx};_reIdx=null;e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('text/plain',kind);}
-function renderOut(){var sel=[];document.querySelectorAll('.ep-chk').forEach(function(c,i){if(c.checked)sel.push(i);});var h='';sel.forEach(function(ei){var ep=EPISODES[ei];if(!ep)return;h+='<div class="ep-banner"><div><div class="ep-banner-label">${e(lexU('logBreak'))}</div><div class="ep-banner-title">'+esc(ep.label)+'</div></div></div>';ep.entries.forEach(function(en){var isMajor=en.type==='main',isAlert=en.type==='battle',isSupp=en.type==='supplemental';var cls=isAlert?'log-card alert':isSupp?'log-card supplemental':isMajor?'log-card':'log-card base';h+='<div class="'+cls+'"><div class="log-card-header"><span style="font-size:'+(isMajor?'20':'16')+'px">'+esc(en.emoji||'')+'</span><div><div class="log-card-title">'+esc(en.title||en.type||'Log')+'</div><div class="log-card-meta">'+esc(en.date||'')+'</div></div></div>'+(en.body?'<div class="log-card-body">'+esc(en.body)+'</div>':'')+'</div>';});});document.getElementById('log-output').innerHTML=h||'<div style="font-size:12px;color:var(--muted);padding:20px">No ${e(lexL('logBreak'))}s selected.</div>';}
+function renderOut(){var sel=[];document.querySelectorAll('.ep-chk').forEach(function(c,i){if(c.checked)sel.push(i);});var h='';sel.forEach(function(ei){var ep=EPISODES[ei];if(!ep)return;h+='<div class="ep-banner"><div><div class="ep-banner-label">${e(lexU('logBreak'))}</div><div class="ep-banner-title">'+esc(ep.label)+'</div>'+(ep.gauge?'<div class="ep-banner-label" style="margin-top:4px">'+esc(ep.gauge)+'</div>':'')+'</div></div>';ep.entries.forEach(function(en){var isMajor=en.type==='main',isAlert=en.type==='battle',isSupp=en.type==='supplemental';var cls=isAlert?'log-card alert':isSupp?'log-card supplemental':isMajor?'log-card':'log-card base';h+='<div class="'+cls+'"><div class="log-card-header"><span style="font-size:'+(isMajor?'20':'16')+'px">'+esc(en.emoji||'')+'</span><div><div class="log-card-title">'+esc(en.title||en.type||'Log')+'</div><div class="log-card-meta">'+esc(en.date||'')+'</div></div></div>'+(en.body?'<div class="log-card-body">'+esc(en.body)+'</div>':'')+'</div>';});});document.getElementById('log-output').innerHTML=h||'<div style="font-size:12px;color:var(--muted);padding:20px">No ${e(lexL('logBreak'))}s selected.</div>';}
 function renderDI(){document.getElementById('dropped-items').innerHTML=DROPPED.map(function(item,i){return'<div class="dc-wrap" draggable="true" ondragstart="cdS(event,'+i+')" ondragover="cdO(event,'+i+')" ondrop="cdD(event,'+i+')" ondragend="cdE()"><div class="dc-handle">\\u2982 DRAG TO REORDER</div>'+renderDC(item,i)+'</div>';}).join('');}
 function renderDC(item,i){var h='<div class="dropped-card"><button class="rm-btn" onclick="DROPPED.splice('+i+',1);renderDI()">\\u2715</button>';if(item.kind==='npc'){var n=SRC_NPCS[item.idx]||{};h+='<div style="font-size:14px;font-weight:700;color:var(--purple)">'+esc(n.name)+'</div><div style="font-size:10px;color:var(--muted)">'+esc(n.type||'')+' '+esc(n.desc||'')+'</div>'+(n.powers?'<div style="font-size:10px;color:var(--purple);margin-top:2px">'+esc(n.powers)+'</div>':'');}
 else if(item.kind==='map'){var r=ALL_REGIONS[item.idx]||{cells:[]};h+='<div style="font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--blue);margin-bottom:6px">'+esc(r.name)+'</div><div style="display:grid;grid-template-columns:repeat(5,1fr);gap:2px">'+r.cells.slice(0,25).map(function(c){return\x27<div style="aspect-ratio:1;background:\x27+(c.isVoid?\x27transparent\x27:c.name?\x27var(--card-bg)\x27:\x27var(--empty-cell)\x27)+\x27;border:1px solid \x27+(c.isVoid?\x27transparent\x27:\x27var(--cell-border)\x27)+\x27;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;border-radius:2px">\x27+esc(c.icon||"")+(c.name?\x27<span style="font-size:7px;color:var(--cell-text);text-align:center">\x27+esc(c.name)+\x27</span>\x27:\x27\x27)+\x27</div>\x27;}).join(\x27\x27)+\x27</div>\x27;}
